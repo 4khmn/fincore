@@ -60,6 +60,12 @@ public interface AccountController {
     @ApiResponse(responseCode = "201", description = "Счет успешно пополнен")
     ResponseEntity<TopUpResponseDto> topUp(UUID id, TopUpRequestDto dto, UUID idempotencyKey, Jwt jwt);
 
-
+    @Operation(
+            summary = "Общий баланс в конкретной валюте",
+            description = "Требуется авторизация. Необходимо передать currency. Суммирует балалсы всех активных счетов и переводит в одну валюту",
+            security = @SecurityRequirement(name = "JWT")
+    )
+    @ApiResponse(responseCode = "400", description = "Ошибка валидации входных данных")
+    @ApiResponse(responseCode = "200", description = "Общий баланс успешно получен")
     ResponseEntity<SummaryBalancesDto> getSummaryBalances(Jwt jwt, Currency currency);
 }

@@ -58,7 +58,7 @@ public class ExchangeRateServiceImpl implements ExchangeRateService {
     @Transactional(readOnly = true)
     public LocalDateTime getLastUpdated() {
         return LocalDateTime.ofInstant(exchangeRateRepository.findByBaseCurrencyAndQuoteCurrency(Currency.USD, Currency.USD).orElseThrow(
-                () -> new EntityNotFoundException("Currency USD not found")
-        ).getFetchedAt(), ZoneOffset.UTC);
+                () -> new EntityNotFoundException("Currency USD not found"))
+                .getFetchedAt(), ZoneOffset.UTC);
     }
 }
