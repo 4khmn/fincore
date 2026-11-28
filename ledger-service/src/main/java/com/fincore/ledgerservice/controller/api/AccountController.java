@@ -1,9 +1,7 @@
 package com.fincore.ledgerservice.controller.api;
 
-import com.fincore.ledgerservice.dto.AccountCreateDto;
-import com.fincore.ledgerservice.dto.AccountResponseDto;
-import com.fincore.ledgerservice.dto.TopUpRequestDto;
-import com.fincore.ledgerservice.dto.TopUpResponseDto;
+import com.fincore.ledgerservice.dto.*;
+import com.fincore.ledgerservice.entity.enums.Currency;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -61,4 +59,13 @@ public interface AccountController {
     @ApiResponse(responseCode = "409", description = "Хэш не совпал (одинаковые ключи и разные тела запроса")
     @ApiResponse(responseCode = "201", description = "Счет успешно пополнен")
     ResponseEntity<TopUpResponseDto> topUp(UUID id, TopUpRequestDto dto, UUID idempotencyKey, Jwt jwt);
+
+    @Operation(
+            summary = "Общий баланс в конкретной валюте",
+            description = "Требуется авторизация. Необходимо передать currency. Суммирует балалсы всех активных счетов и переводит в одну валюту",
+            security = @SecurityRequirement(name = "JWT")
+    )
+    @ApiResponse(responseCode = "400", description = "Ошибка валидации входных данных")
+    @ApiResponse(responseCode = "200", description = "Общий баланс успешно получен")
+    ResponseEntity<SummaryBalancesDto> getSummaryBalances(Jwt jwt, Currency currency);
 }

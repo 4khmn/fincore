@@ -1,10 +1,8 @@
 package com.fincore.ledgerservice.controller;
 
 import com.fincore.ledgerservice.controller.api.AccountController;
-import com.fincore.ledgerservice.dto.AccountCreateDto;
-import com.fincore.ledgerservice.dto.AccountResponseDto;
-import com.fincore.ledgerservice.dto.TopUpRequestDto;
-import com.fincore.ledgerservice.dto.TopUpResponseDto;
+import com.fincore.ledgerservice.dto.*;
+import com.fincore.ledgerservice.entity.enums.Currency;
 import com.fincore.ledgerservice.service.AccountService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -54,7 +52,7 @@ public class AccountControllerImpl implements AccountController {
     public ResponseEntity<AccountResponseDto> getAccountById(@PathVariable(name = "id") UUID id,
                                                              @AuthenticationPrincipal Jwt jwt) {
         UUID ownerId = UUID.fromString(jwt.getSubject());
-        log.info("GET /api/v1/accounts - getting account by id: {}", id);
+        log.info("GET /api/v1/accounts - Getting account by id: {}", id);
         AccountResponseDto account = accountService.getAccountById(id, ownerId);
         log.info("GET /api/v1/accounts - Account by id: {} was successfully received for user: {}", id, ownerId);
         return ResponseEntity.ok(account);
@@ -80,4 +78,18 @@ public class AccountControllerImpl implements AccountController {
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
+
+    @Override
+    @GetMapping("/summary-balance")
+    public ResponseEntity<SummaryBalancesDto> getSummaryBalances(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestParam(name = "currency") Currency currency
+    ) {
+        UUID ownerId = UUID.fromString(jwt.getSubject());
+        log.info("GET /api/v1/accounts/summary-balance - Getting summary balance for user: {}", ownerId);
+        SummaryBalancesDto summary = accountService.getSummaryBalance(ownerId, currency);
+        log.info("GET /api/v1/accounts/summary-balance - Summary: {} was successfully received", summary);
+        return  ResponseEntity.ok(summary);
+    }
+
 }

@@ -1,13 +1,11 @@
 package com.fincore.ledgerservice.service;
 
-import com.fincore.ledgerservice.dto.AccountCreateDto;
-import com.fincore.ledgerservice.dto.AccountResponseDto;
-import com.fincore.ledgerservice.dto.TopUpRequestDto;
-import com.fincore.ledgerservice.dto.TopUpResponseDto;
+import com.fincore.ledgerservice.dto.*;
 import com.fincore.ledgerservice.entity.*;
 import com.fincore.ledgerservice.entity.enums.*;
 import com.fincore.ledgerservice.exception.AccountCreationException;
 import com.fincore.ledgerservice.exception.MissMatchIdempotencyKeyException;
+import com.fincore.ledgerservice.exchange.service.ExchangeRateService;
 import com.fincore.ledgerservice.mapper.AccountMapper;
 import com.fincore.ledgerservice.repository.*;
 import jakarta.persistence.EntityNotFoundException;
@@ -17,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -35,6 +34,7 @@ public class AccountServiceImpl implements AccountService {
     private final IdempotencyRecordRepository idempotencyRecordRepository;
     private final AccountBalanceRepository accountBalanceRepository;
     private final LedgerTransactionRepository ledgerTransactionRepository;
+    private final ExchangeRateService exchangeRateService;
     private final LedgerEntryRepository ledgerEntryRepository;
     private final AccountMapper mapper;
 
@@ -132,6 +132,24 @@ public class AccountServiceImpl implements AccountService {
 
         return buildTopUpResponseDto(transaction, dto.amount(), account);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SummaryBalancesDto getSummaryBalance(UUID ownerId, Currency currency) {
+        List<AccountResponseDto> accounts = getAllAccountsByUser(ownerId);
+
+        BigDecimal summaryBalance = BigDecimal.ZERO;
+        for (AccountResponseDto account : accounts) {
+            BigDecimal convertedCurrency = exchangeRateService.getExchangeRate(account.currency(), currency);
+            summaryBalance = summaryBalance.add(convertedCurrency.multiply(account.balance()));
+        }
+        return new SummaryBalancesDto(
+                currency,
+                summaryBalance.setScale(2, RoundingMode.DOWN),
+                exchangeRateService.getLastUpdated()
+        );
+    }
+
 
     private void validateIdempotencyRecordHasSameHash(IdempotencyRecord record, String requestHash) {
         if (!record.getRequestHash().equals(requestHash)) {
