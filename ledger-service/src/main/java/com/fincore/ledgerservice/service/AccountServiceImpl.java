@@ -138,6 +138,7 @@ public class AccountServiceImpl implements AccountService {
     public SummaryBalancesDto getSummaryBalance(UUID ownerId, Currency currency) {
         List<AccountResponseDto> accounts = getAllAccountsByUser(ownerId);
 
+
         BigDecimal summaryBalance = BigDecimal.ZERO;
         for (AccountResponseDto account : accounts) {
             BigDecimal convertedCurrency = exchangeRateService.getExchangeRate(account.currency(), currency);
