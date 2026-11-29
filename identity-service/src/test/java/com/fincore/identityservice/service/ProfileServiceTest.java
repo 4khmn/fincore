@@ -1,0 +1,196 @@
+package com.fincore.identityservice.service;
+
+import com.fincore.identityservice.dto.profile.ProfileMajorResponseDto;
+import com.fincore.identityservice.dto.profile.ProfileMinorResponseDto;
+import com.fincore.identityservice.dto.profile.ProfileUpdateDto;
+import com.fincore.identityservice.entity.Profile;
+import com.fincore.identityservice.entity.User;
+import com.fincore.identityservice.entity.enums.Role;
+import com.fincore.identityservice.mapper.UserProfileMapper;
+import com.fincore.identityservice.repository.ProfileRepository;
+import com.fincore.identityservice.repository.UserRepository;
+import com.fincore.identityservice.security.UserPrincipal;
+import jakarta.persistence.EntityNotFoundException;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.LocalDateTime;
+import java.util.Optional;
+
+import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.*;
+
+
+@ExtendWith(MockitoExtension.class)
+public class ProfileServiceTest {
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private ProfileRepository profileRepository;
+
+    @Mock
+    private UserProfileMapper mapper;
+
+    @InjectMocks
+    private ProfileServiceImpl profileService;
+
+    @Test
+    void getMyProfile_Success() {
+        User user = new User();
+        user.setUsername("test");
+        user.setRole(Role.USER);
+        UserPrincipal userPrincipal = UserPrincipal.create(user);
+        ProfileMajorResponseDto expected = new ProfileMajorResponseDto(
+                "test",
+                "firstName",
+                "lastName",
+                "bio",
+                "email",
+                "phoneNumber",
+                "avatarUrl",
+                Role.USER,
+                LocalDateTime.now()
+        );
+        given(userRepository.findByUsername(userPrincipal.getUsername())).willReturn(Optional.of(user));
+        given(mapper.toMajorProfileDto(user)).willReturn(expected);
+
+        ProfileMajorResponseDto actual = profileService.getMyProfile(userPrincipal);
+
+        assertNotNull(actual);
+        assertEquals(expected, actual);
+        verify(userRepository).findByUsername(userPrincipal.getUsername());
+        verify(mapper).toMajorProfileDto(user);
+    }
+
+    @Test
+    void getMyProfile_Return404_WhenUserNotFound() {
+        User user = new User();
+        user.setUsername("test");
+        user.setRole(Role.USER);
+        UserPrincipal userPrincipal = UserPrincipal.create(user);
+        given(userRepository.findByUsername(userPrincipal.getUsername())).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> profileService.getMyProfile(userPrincipal))
+                .isInstanceOf(EntityNotFoundException.class)
+                .hasMessage("User with username " + userPrincipal.getUsername() + " not found");
+
+        verify(userRepository).findByUsername(userPrincipal.getUsername());
+        verifyNoInteractions(mapper);
+    }
+
+    @Test
+    void getProfileByUsername_Success() {
+        User user = new User();
+        user.setUsername("test");
+        user.setRole(Role.USER);
+        UserPrincipal userPrincipal = UserPrincipal.create(user);
+        ProfileMinorResponseDto expected = new ProfileMinorResponseDto(
+                "test",
+                "firstName",
+                "lastName",
+                "bio",
+                "email",
+                LocalDateTime.now()
+        );
+        given(userRepository.findByUsername(userPrincipal.getUsername())).willReturn(Optional.of(user));
+        given(mapper.toMinorProfileDto(user)).willReturn(expected);
+
+        ProfileMinorResponseDto actual = profileService.getProfileByUsername("test");
+
+        assertNotNull(actual);
+        assertEquals(expected, actual);
+        verify(userRepository).findByUsername(userPrincipal.getUsername());
+        verify(mapper).toMinorProfileDto(user);
+    }
+
+    @Test
+    void getProfileByUsername_Return404_WhenUserNotFound() {
+        User user = new User();
+        user.setUsername("test");
+        user.setRole(Role.USER);
+        UserPrincipal userPrincipal = UserPrincipal.create(user);
+        given(userRepository.findByUsername(userPrincipal.getUsername())).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> profileService.getProfileByUsername("test"))
+                .isInstanceOf(EntityNotFoundException.class)
+                .hasMessage("User with username " + userPrincipal.getUsername() + " not found");
+
+        verify(userRepository).findByUsername(userPrincipal.getUsername());
+        verifyNoInteractions(mapper);
+    }
+
+    @Test
+    void updateProfile_Success() {
+        User user = new User();
+        user.setUsername("test");
+        user.setRole(Role.USER);
+        user.setProfile(new Profile());
+        UserPrincipal userPrincipal = UserPrincipal.create(user);
+        ProfileMajorResponseDto expected = new ProfileMajorResponseDto(
+                "test",
+                "newFirstName",
+                "newLastName",
+                "bio",
+                "email",
+                "phoneNumber",
+                "avatarUrl",
+                Role.USER,
+                LocalDateTime.now()
+        );
+
+        ProfileUpdateDto inputDto = new ProfileUpdateDto(
+                "newFirstName",
+                "newLastName",
+                null,
+                null,
+                null,
+                null
+        );
+        given(userRepository.findByUsername(userPrincipal.getUsername())).willReturn(Optional.of(user));
+        given(mapper.toMajorProfileDto(user)).willReturn(expected);
+
+        ProfileMajorResponseDto actual = profileService.updateMyProfile(userPrincipal, inputDto);
+
+        assertNotNull(actual);
+        assertEquals(expected, actual);
+        verify(userRepository).findByUsername(userPrincipal.getUsername());
+        verify(mapper).toMajorProfileDto(user);
+        verify(mapper).updateEntityFromDto(inputDto, user.getProfile());
+        verify(userRepository).save(user);
+    }
+
+    @Test
+    void updateProfile_Return404_WhenUserNotFound() {
+        User user = new User();
+        user.setUsername("test");
+        user.setRole(Role.USER);
+        UserPrincipal userPrincipal = UserPrincipal.create(user);
+
+        ProfileUpdateDto inputDto = new ProfileUpdateDto(
+                "newFirstName",
+                "newLastName",
+                null,
+                null,
+                null,
+                null
+        );
+
+        given(userRepository.findByUsername(userPrincipal.getUsername())).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> profileService.updateMyProfile(userPrincipal, inputDto))
+                .isInstanceOf(EntityNotFoundException.class)
+                .hasMessage("User with username " + userPrincipal.getUsername() + " not found");
+
+        verify(userRepository).findByUsername(userPrincipal.getUsername());
+        verifyNoInteractions(mapper);
+        verify(userRepository, never()).save(user);
+    }
+}
