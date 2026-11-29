@@ -1,0 +1,23 @@
+
+server:
+  port: 8080
+jwt:
+  secret: ${JWT_SECRET:iKnowSheKnowsILikeHerULikeHerMiseryPlayerGameGTA6FireLoveUAllINeedMoreWordsForThisKeyAlsoIWantToSayOHopeIAmRobot}
+spring:
+  application:
+    name: api-gateway
+
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          routes:
+            - id: identity-service
+              uri: http://localhost:8081
+              predicates:
+                - Path=/api/v1/auth/**,/api/v1/users/**
+
+            - id: ledger-service
+              uri: http://localhost:8082
+              predicates:
+                - Path=/api/v1/accounts/**
