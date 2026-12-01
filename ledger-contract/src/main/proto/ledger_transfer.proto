@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package fincore.ledger.v1;
+
+option java_multiple_files = true;
+option java_package = "com.fincore.ledger.grpc.v1";
+option java_outer_classname = "LedgerTransferProto";
+
+service LedgerTransferService {
+  rpc ValidateAccounts (ValidateAccountsRequest) returns (ValidateAccountsResponse);
+
+  rpc ExecuteTransfer (ExecuteTransferRequest) returns (ExecuteTransferResponse);
+
+  rpc GetOperationStatus (GetOperationStatusRequest) returns (GetOperationStatusResponse);
+}
+
+message ValidateAccountsRequest {
+  string from_account_id = 1;
+  string to_account_id = 2;
+}
+
+message AccountInfo {
+  string account_id = 1;
+  string owner_user_id = 2;
+  string currency = 3;
+  bool active = 4;
+  bool found = 5;
+}
+
+message ValidateAccountsResponse {
+  AccountInfo from_account = 1;
+  AccountInfo to_account = 2;
+}
+
+message ExecuteTransferRequest {
+  string operation_id = 1;
+  string sender_user_id = 2;
+  string from_account_id = 3;
+  string to_account_id = 4;
+  int64 amount_minor = 5;
+  string currency = 6;
+}
+
+enum OperationOutcome {
+  OPERATION_OUTCOME_UNSPECIFIED = 0;
+  OPERATION_OUTCOME_COMPLETED = 1;
+  OPERATION_OUTCOME_REJECTED = 2;
+  OPERATION_OUTCOME_IN_PROGRESS = 3;
+}
+
+message ExecuteTransferResponse {
+  string operation_id = 1;
+  OperationOutcome outcome = 2;
+  string reason = 3;
+}
+
+message GetOperationStatusRequest {
+  string operation_id = 1;
+}
+
+message GetOperationStatusResponse {
+  string operation_id = 1;
+  OperationOutcome outcome = 2;
+  string reason = 3;
+}
