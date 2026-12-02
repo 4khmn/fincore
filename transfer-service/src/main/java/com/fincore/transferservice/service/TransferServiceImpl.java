@@ -5,12 +5,15 @@ import com.fincore.ledger.grpc.v1.CheckAccountsResponse;
 import com.fincore.ledger.grpc.v1.ExecuteTransferResponse;
 import com.fincore.transferservice.client.LedgerGrpcClient;
 import com.fincore.transferservice.dto.CreateTransferRequestDto;
-import com.fincore.transferservice.dto.TransferResponseDto;
+import com.fincore.transferservice.dto.TransferMajorResponseDto;
+import com.fincore.transferservice.dto.TransferMinorResponseDto;
 import com.fincore.transferservice.entity.IdempotencyRecord;
 import com.fincore.transferservice.entity.Transfer;
 import com.fincore.transferservice.entity.TransferStatusHistory;
 import com.fincore.transferservice.entity.enums.TransferStatus;
+import com.fincore.transferservice.exception.CurrencyMismatchException;
 import com.fincore.transferservice.exception.MissMatchIdempotencyKeyException;
+import com.fincore.transferservice.exception.TransferRejectedException;
 import com.fincore.transferservice.mapper.TransferMapper;
 import com.fincore.transferservice.repository.IdempotencyRecordRepository;
 import com.fincore.transferservice.repository.TransferRepository;
@@ -21,7 +24,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -51,7 +54,7 @@ public class TransferServiceImpl implements TransferService {
 
     @Override
     @Transactional(readOnly = true)
-    public TransferResponseDto getTransferById(UUID id, UUID currentUserId) {
+    public TransferMajorResponseDto getTransferById(UUID id, UUID currentUserId) {
         Transfer transfer = transferRepository.findById(id).orElseThrow(
                 () -> new EntityNotFoundException("Transfer with id" + id + " not found.")
         );
@@ -61,29 +64,46 @@ public class TransferServiceImpl implements TransferService {
 
     @Override
     @Transactional(readOnly = true)
-    public Page<TransferResponseDto> getCurrentUserTransfers(PageRequest pageRequest, UUID ownerId) {
+    public Page<TransferMinorResponseDto> getCurrentUserTransfers(Pageable pageable, UUID ownerId) {
         Page<Transfer> transfers = transferRepository.
-                findAllBySenderUserIdOrReceiverUserId(ownerId, ownerId, pageRequest);
+                findAllBySenderUserIdOrReceiverUserId(ownerId, ownerId, pageable);
         return new PageImpl<>(
-                mapper.toMinorDtos(transfers.getContent()), pageRequest, transfers.getTotalElements()
+                mapper.toMinorDtos(transfers.getContent()), pageable, transfers.getTotalElements()
         );
     }
 
-    @Override
-    public TransferResponseDto createTransfer(CreateTransferRequestDto dto, UUID idempotencyKey, UUID ownerId) {
+    public TransferMajorResponseDto createTransfer(CreateTransferRequestDto dto, UUID idempotencyKey, UUID ownerId) {
         validateCanCreateTransfer(dto, idempotencyKey);
         String requestHash = calculateRequestHash(dto);
-
         long amountMinor = toMinorUnits(dto.amount());
-        Optional<IdempotencyRecord> existing =
-                idempotencyRecordRepository.findByUserIdAndIdempotencyKey(ownerId, idempotencyKey);
 
-        if (existing.isPresent()) {
-            IdempotencyRecord record = existing.get();
-            validateSameHash(record, requestHash);
-            return mapper.toMajorDto(record.getTransfer());
+        Optional<TransferMajorResponseDto> existingResponse = findExistingTransfer(ownerId, idempotencyKey, requestHash);
+        if (existingResponse.isPresent()) {
+            return existingResponse.get();
         }
 
+        String currency = verifyAndResolveCurrency(dto, ownerId);
+
+        Transfer transfer = createPendingTransferWithIdempotency(
+                ownerId, dto, amountMinor, currency, idempotencyKey, requestHash
+        );
+
+        return executeTransferInLedger(transfer, dto, amountMinor, currency);
+    }
+
+    private Optional<TransferMajorResponseDto> findExistingTransfer(
+            UUID ownerId,
+            UUID idempotencyKey,
+            String requestHash
+    ) {
+        return idempotencyRecordRepository.findByUserIdAndIdempotencyKey(ownerId, idempotencyKey)
+                .map(record -> {
+                    validateSameHash(record, requestHash);
+                    return mapper.toMajorDto(record.getTransfer());
+                });
+    }
+
+    private String verifyAndResolveCurrency(CreateTransferRequestDto dto, UUID ownerId) {
         CheckAccountsResponse accountsResponse = ledgerGrpcClient.checkAccounts(
                 dto.fromAccountId(),
                 dto.toAccountId()
@@ -93,23 +113,26 @@ public class TransferServiceImpl implements TransferService {
         AccountSnapshot toAcc = accountsResponse.getToAccount();
 
         if (!fromAcc.getExists() || !toAcc.getExists()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found");
+            throw new EntityNotFoundException("One or both accounts not found");
         }
 
         if (!ownerId.toString().equals(fromAcc.getOwnerUserId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Sender does not own source account");
+            throw new AccessDeniedException("Sender does not own source account");
         }
 
         if (!fromAcc.getCurrency().equals(toAcc.getCurrency())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Account currencies do not match");
+            throw new CurrencyMismatchException("Account currencies do not match");
         }
 
-        String currency = fromAcc.getCurrency();
+        return fromAcc.getCurrency();
+    }
 
-        Transfer transfer = createPendingTransferWithIdempotency(
-                ownerId, dto, amountMinor, currency, idempotencyKey, requestHash
-        );
-
+    private TransferMajorResponseDto executeTransferInLedger(
+            Transfer transfer,
+            CreateTransferRequestDto dto,
+            long amountMinor,
+            String currency
+    ) {
         markProcessing(transfer);
 
         try {
@@ -123,16 +146,15 @@ public class TransferServiceImpl implements TransferService {
 
             if (execResponse.getSuccess()) {
                 return markCompleted(transfer);
-            } else {
-                markFailed(transfer, execResponse.getErrorMessage());
-                throw new ResponseStatusException(
-                        HttpStatus.UNPROCESSABLE_ENTITY,
-                        execResponse.getErrorMessage().isBlank()
-                                ? "Transfer rejected by ledger"
-                                : execResponse.getErrorMessage()
-                );
             }
+
+            String errorMessage = execResponse.getErrorMessage().isBlank()
+                    ? "Transfer rejected by ledger"
+                    : execResponse.getErrorMessage();
+            markFailed(transfer, errorMessage);
+            throw new TransferRejectedException(errorMessage);
         } catch (StatusRuntimeException ex) {
+            log.warn("gRPC error while executing transfer {}: {}", transfer.getId(), ex.getMessage());
             return mapper.toMajorDto(transfer);
         }
     }
@@ -145,14 +167,10 @@ public class TransferServiceImpl implements TransferService {
             UUID idempotencyKey,
             String requestHash
     ) {
-        Transfer transfer = new Transfer();
+        Transfer transfer = mapper.toEntity(dto);
         transfer.setSenderUserId(ownerId);
-        transfer.setReceiverUserId(dto.receiverUserId());
-        transfer.setFromAccountId(dto.fromAccountId());
-        transfer.setToAccountId(dto.toAccountId());
         transfer.setAmountMinor(amountMinor);
         transfer.setCurrency(currency);
-        transfer.setDescription(dto.description());
         transfer.setStatus(TransferStatus.PENDING);
         transfer.setCreatedAt(LocalDateTime.now());
 
@@ -181,7 +199,7 @@ public class TransferServiceImpl implements TransferService {
         saveStatusHistory(transfer, TransferStatus.PROCESSING, "Sending transfer to ledger");
     }
 
-    private TransferResponseDto markCompleted(Transfer transfer) {
+    private TransferMajorResponseDto markCompleted(Transfer transfer) {
         transfer.setStatus(TransferStatus.COMPLETED);
         transfer.setUpdatedAt(LocalDateTime.now());
         Transfer saved = transferRepository.save(transfer);
@@ -236,10 +254,11 @@ public class TransferServiceImpl implements TransferService {
 
     private void validateReadTransferAccess(Transfer transfer, UUID currentUserId) {
         if (transfer == null || (!Objects.equals(transfer.getSenderUserId(), currentUserId)
-                && Objects.equals(transfer.getReceiverUserId(), currentUserId))) {
+                && !Objects.equals(transfer.getReceiverUserId(), currentUserId))) {
             throw new AccessDeniedException("You are not allowed to perform this action.");
         }
     }
+
 
     private String calculateRequestHash(CreateTransferRequestDto dto) {
         try {

@@ -1,7 +1,8 @@
 package com.fincore.transferservice.mapper;
 
 import com.fincore.transferservice.dto.CreateTransferRequestDto;
-import com.fincore.transferservice.dto.TransferResponseDto;
+import com.fincore.transferservice.dto.TransferMajorResponseDto;
+import com.fincore.transferservice.dto.TransferMinorResponseDto;
 import com.fincore.transferservice.entity.Transfer;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -17,12 +18,10 @@ public interface TransferMapper {
 
 
     @Mapping(target = "amount", source = "amountMinor", qualifiedByName = "minorToMajor")
-    @Mapping(target = "updatedAt", ignore = true)
-    @Mapping(target = "description", ignore = true)
-    TransferResponseDto toMinorDto(Transfer transfer);
+    TransferMinorResponseDto toMinorDto(Transfer transfer);
 
     @Mapping(target = "amount", source = "amountMinor", qualifiedByName = "minorToMajor")
-    TransferResponseDto toMajorDto(Transfer transfer);
+    TransferMajorResponseDto toMajorDto(Transfer transfer);
 
 
     @Mapping(target = "createdAt", ignore = true)
@@ -32,7 +31,7 @@ public interface TransferMapper {
     Transfer toEntity(CreateTransferRequestDto dto);
 
 
-    default List<TransferResponseDto> toMinorDtos(List<Transfer> transfers) {
+    default List<TransferMinorResponseDto> toMinorDtos(List<Transfer> transfers) {
         if (transfers == null) {
             return Collections.emptyList();
         }

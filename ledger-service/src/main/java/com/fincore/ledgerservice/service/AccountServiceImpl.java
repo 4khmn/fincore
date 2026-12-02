@@ -1,13 +1,26 @@
 package com.fincore.ledgerservice.service;
 
-import com.fincore.ledgerservice.dto.*;
-import com.fincore.ledgerservice.entity.*;
-import com.fincore.ledgerservice.entity.enums.*;
+
+import com.fincore.ledgerservice.dto.AccountCreateDto;
+import com.fincore.ledgerservice.dto.AccountResponseDto;
+import com.fincore.ledgerservice.dto.TopUpRequestDto;
+import com.fincore.ledgerservice.dto.TopUpResponseDto;
+import com.fincore.ledgerservice.dto.SummaryBalancesDto;
+import com.fincore.ledgerservice.entity.Account;
+import com.fincore.ledgerservice.entity.AccountBalance;
+import com.fincore.ledgerservice.entity.IdempotencyRecord;
+import com.fincore.ledgerservice.entity.LedgerTransaction;
+import com.fincore.ledgerservice.entity.enums.AccountType;
+import com.fincore.ledgerservice.entity.enums.AccountStatus;
+import com.fincore.ledgerservice.entity.enums.Currency;
+import com.fincore.ledgerservice.entity.enums.LedgerTransactionOperationType;
 import com.fincore.ledgerservice.exception.AccountCreationException;
 import com.fincore.ledgerservice.exception.MissMatchIdempotencyKeyException;
 import com.fincore.ledgerservice.exchange.service.ExchangeRateService;
 import com.fincore.ledgerservice.mapper.AccountMapper;
-import com.fincore.ledgerservice.repository.*;
+import com.fincore.ledgerservice.repository.AccountRepository;
+import com.fincore.ledgerservice.repository.IdempotencyRecordRepository;
+import com.fincore.ledgerservice.repository.AccountBalanceRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,9 +46,8 @@ public class AccountServiceImpl implements AccountService {
     private final AccountRepository accountRepository;
     private final IdempotencyRecordRepository idempotencyRecordRepository;
     private final AccountBalanceRepository accountBalanceRepository;
-    private final LedgerTransactionRepository ledgerTransactionRepository;
     private final ExchangeRateService exchangeRateService;
-    private final LedgerEntryRepository ledgerEntryRepository;
+    private final LedgerTransactionService ledgerTransactionService;
     private final AccountMapper mapper;
 
 
@@ -100,19 +112,12 @@ public class AccountServiceImpl implements AccountService {
                         )
                 );
 
-        LedgerTransaction transaction = new LedgerTransaction();
-        transaction.setOperationId(UUID.randomUUID());
-        transaction.setOperationType(LedgerTransactionOperationType.TOP_UP);
-        transaction.setStatus(LedgerTransactionStatus.COMPLETED);
-        transaction.setCreatedAt(LocalDateTime.now());
-        transaction = ledgerTransactionRepository.save(transaction);
-
-        LedgerEntry systemEntry = createLedgerEntry(transaction, systemAccount,
-                -needToAddAmountMinor, systemAccount.getCurrency());
-
-        LedgerEntry userEntry = createLedgerEntry(transaction, account, needToAddAmountMinor, account.getCurrency());
-
-        ledgerEntryRepository.saveAll(List.of(systemEntry, userEntry));
+        LedgerTransaction transaction = ledgerTransactionService.createAndSaveLedgerTransactionAndEntries(
+                UUID.randomUUID(),
+                LedgerTransactionOperationType.TOP_UP,
+                systemAccount,
+                account,
+                needToAddAmountMinor);
 
         AccountBalance userBalance = account.getBalance();
         AccountBalance systemBalance = systemAccount.getBalance();
@@ -190,15 +195,6 @@ public class AccountServiceImpl implements AccountService {
         return account;
     }
 
-    private LedgerEntry createLedgerEntry(LedgerTransaction transaction, Account account, long amountMinor, Currency currency) {
-        return LedgerEntry.builder()
-                .transaction(transaction)
-                .account(account)
-                .amountMinor(amountMinor)
-                .currency(currency)
-                .createdAt(LocalDateTime.now())
-                .build();
-    }
 
     private TopUpResponseDto buildTopUpResponseDto(LedgerTransaction transaction, String amountMinor, Account account) {
         return new TopUpResponseDto(

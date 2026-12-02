@@ -2,14 +2,15 @@ package com.fincore.transferservice.controller;
 
 import com.fincore.transferservice.controller.api.TransferController;
 import com.fincore.transferservice.dto.CreateTransferRequestDto;
-import com.fincore.transferservice.dto.TransferResponseDto;
+import com.fincore.transferservice.dto.TransferMajorResponseDto;
+import com.fincore.transferservice.dto.TransferMinorResponseDto;
 import com.fincore.transferservice.service.TransferService;
-import io.swagger.v3.oas.annotations.headers.Header;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -27,31 +28,37 @@ public class TransferControllerImpl implements TransferController {
 
     @Override
     @PostMapping
-    public ResponseEntity<TransferResponseDto> createTransfer(
+    public ResponseEntity<TransferMajorResponseDto> createTransfer(
             @Valid @RequestBody  CreateTransferRequestDto dto,
             @RequestHeader("Idempotency-Key") UUID idempotencyKey,
             @AuthenticationPrincipal Jwt jwt
     ) {
         UUID ownerId = UUID.fromString(jwt.getSubject());
         log.info("POST /api/v1/transfers - User (id): {} created new transfer", ownerId);
-        return null;
+        TransferMajorResponseDto createdTransfer = transferService.createTransfer(dto, idempotencyKey, ownerId);
+        log.info("POST /api/v1/transfers - Transfer (id): {} was successfully created by user: {}", createdTransfer.id(), ownerId);
+        return ResponseEntity.status(HttpStatus.CREATED).body(createdTransfer);
     }
 
     @Override
     @GetMapping
-    public ResponseEntity<Page<TransferResponseDto>> getCurrentUserTransfers(Pageable pageable,
-                                                                             @AuthenticationPrincipal Jwt jwt) {
+    public ResponseEntity<Page<TransferMinorResponseDto>> getCurrentUserTransfers(Pageable pageable,
+                                                                                  @AuthenticationPrincipal Jwt jwt) {
         UUID ownerId = UUID.fromString(jwt.getSubject());
         log.info("GET /api/v1/transfers - Fetching all transfers for user (id): {} ", ownerId);
-        return null;
+        Page<TransferMinorResponseDto> transfers = transferService.getCurrentUserTransfers(pageable, ownerId);
+        log.info("GET /api/vq/transfers - Found: {} transfers, user: {}", transfers.getTotalElements(), ownerId);
+        return ResponseEntity.ok(transfers);
     }
 
     @Override
     @GetMapping("/{id}")
-    public ResponseEntity<TransferResponseDto> getTransferById(@PathVariable(name = "id") UUID id,
-                                                               @AuthenticationPrincipal Jwt jwt) {
+    public ResponseEntity<TransferMajorResponseDto> getTransferById(@PathVariable(name = "id") UUID id,
+                                                                    @AuthenticationPrincipal Jwt jwt) {
         UUID ownerId = UUID.fromString(jwt.getSubject());
         log.info("GET /api/v1/transfers/{} - User: {} is fetching transfer with id: {}", id, ownerId, id);
-        return null;
+        TransferMajorResponseDto transfer = transferService.getTransferById(id, ownerId);
+        log.info("GET /api/v1/transfers/{} - Transfer: {} was successfully fetched", id, transfer);
+        return ResponseEntity.ok(transfer);
     }
 }
