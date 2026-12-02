@@ -1,7 +1,8 @@
 package com.fincore.transferservice.controller.api;
 
 import com.fincore.transferservice.dto.CreateTransferRequestDto;
-import com.fincore.transferservice.dto.TransferResponseDto;
+import com.fincore.transferservice.dto.TransferMajorResponseDto;
+import com.fincore.transferservice.dto.TransferMinorResponseDto;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
@@ -12,11 +13,11 @@ import java.util.UUID;
 public interface TransferController {
 
 
-    ResponseEntity<TransferResponseDto> createTransfer(CreateTransferRequestDto dto, UUID idempotencyKey, Jwt jwt);
+    ResponseEntity<TransferMajorResponseDto> createTransfer(CreateTransferRequestDto dto, UUID idempotencyKey, Jwt jwt);
 
-    ResponseEntity<Page<TransferResponseDto>> getCurrentUserTransfers(Pageable pageable, Jwt jwt);
+    ResponseEntity<Page<TransferMinorResponseDto>> getCurrentUserTransfers(Pageable pageable, Jwt jwt);
 
-    ResponseEntity<TransferResponseDto> getTransferById(UUID id, Jwt jwt);
+    ResponseEntity<TransferMajorResponseDto> getTransferById(UUID id, Jwt jwt);
 
 
 }

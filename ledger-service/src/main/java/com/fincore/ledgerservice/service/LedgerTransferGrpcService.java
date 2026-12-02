@@ -16,8 +16,6 @@ import com.fincore.ledgerservice.entity.enums.LedgerTransactionOperationType;
 import com.fincore.ledgerservice.entity.enums.LedgerTransactionStatus;
 import com.fincore.ledgerservice.repository.AccountBalanceRepository;
 import com.fincore.ledgerservice.repository.AccountRepository;
-import com.fincore.ledgerservice.repository.LedgerEntryRepository;
-import com.fincore.ledgerservice.repository.LedgerTransactionRepository;
 import io.grpc.stub.StreamObserver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,8 +34,7 @@ public class LedgerTransferGrpcService extends LedgerGrpcServiceGrpc.LedgerGrpcS
 
     private final AccountRepository accountRepository;
     private final AccountBalanceRepository accountBalanceRepository;
-    private final LedgerTransactionRepository ledgerTransactionRepository;
-    private final LedgerEntryRepository ledgerEntryRepository;
+    private final LedgerTransactionService ledgerTransactionService;
 
     @Override
     @Transactional(readOnly = true)
@@ -45,6 +42,7 @@ public class LedgerTransferGrpcService extends LedgerGrpcServiceGrpc.LedgerGrpcS
             CheckAccountsRequest request,
             StreamObserver<CheckAccountsResponse> responseObserver
     ) {
+        log.info("gRPC checkAccounts request");
         UUID fromId = UUID.fromString(request.getFromAccountId());
         UUID toId = UUID.fromString(request.getToAccountId());
 
@@ -63,34 +61,69 @@ public class LedgerTransferGrpcService extends LedgerGrpcServiceGrpc.LedgerGrpcS
             ExecuteTransferRequest request,
             StreamObserver<ExecuteTransferResponse> responseObserver
     ) {
+        log.info("gRPC executeTransfer request, operationId={}", request.getOperationId());
         UUID operationId = UUID.fromString(request.getOperationId());
         UUID fromAccountId = UUID.fromString(request.getFromAccountId());
         UUID toAccountId = UUID.fromString(request.getToAccountId());
         long amountMinor = request.getAmountMinor();
         Currency currency = Currency.valueOf(request.getCurrency());
 
-        if (fromAccountId.equals(toAccountId)) {
-            sendResponse(responseObserver, false, "Cannot transfer to the same account");
-            return;
-        }
+        try {
+            validateTransferRequestData(fromAccountId, toAccountId, amountMinor);
 
-        Optional<LedgerTransaction> existingTx = ledgerTransactionRepository.findByOperationId(operationId);
-        if (existingTx.isPresent()) {
-            LedgerTransaction tx = existingTx.get();
-            boolean ok = tx.getStatus() == LedgerTransactionStatus.COMPLETED;
-            sendResponse(
-                    responseObserver,
-                    ok,
-                    ok ? "" : "Previous transaction finished with status: " + tx.getStatus()
+            Optional<Boolean> alreadyProcessed = checkExistingTransaction(operationId);
+            if (alreadyProcessed.isPresent()) {
+                sendResponse(responseObserver, alreadyProcessed.get(), "");
+                return;
+            }
+
+            LockedBalances balances = lockBalancesInOrder(fromAccountId, toAccountId);
+            Account fromAccount = balances.fromBalance().getAccount();
+            Account toAccount = balances.toBalance().getAccount();
+
+            validateTransferPreconditions(fromAccount, toAccount, balances.fromBalance(), amountMinor, currency);
+
+            persistTransferAndUpdateBalances(
+                    operationId,
+                    fromAccount,
+                    toAccount,
+                    balances.fromBalance(),
+                    balances.toBalance(),
+                    amountMinor
             );
-            return;
+
+            sendResponse(responseObserver, true, "");
+        } catch (LedgerExecutionException ex) {
+            log.warn("Transfer rejected for operationId={}: {}", operationId, ex.getMessage());
+            sendResponse(responseObserver, false, ex.getMessage());
+        }
+    }
+
+    private void validateTransferRequestData(UUID fromAccountId,
+                                             UUID toAccountId,
+                                             long amountMinor) {
+        if (fromAccountId.equals(toAccountId)) {
+            throw new LedgerExecutionException("Cannot transfer to the same account");
         }
 
         if (amountMinor <= 0) {
-            sendResponse(responseObserver, false, "Amount must be greater than zero");
-            return;
+            throw new LedgerExecutionException("Amount must be greater than zero");
         }
+    }
 
+    private Optional<Boolean> checkExistingTransaction(UUID operationId) {
+        return ledgerTransactionService.findByOperationId(operationId)
+                .map(tx -> {
+                    if (tx.getStatus() == LedgerTransactionStatus.COMPLETED) {
+                        return true;
+                    }
+                    throw new LedgerExecutionException(
+                            "Previous transaction finished with status: " + tx.getStatus()
+                    );
+                });
+    }
+
+    private LockedBalances lockBalancesInOrder(UUID fromAccountId, UUID toAccountId) {
         UUID firstId = fromAccountId.compareTo(toAccountId) <= 0 ? fromAccountId : toAccountId;
         UUID secondId = fromAccountId.compareTo(toAccountId) <= 0 ? toAccountId : fromAccountId;
 
@@ -98,48 +131,54 @@ public class LedgerTransferGrpcService extends LedgerGrpcServiceGrpc.LedgerGrpcS
         AccountBalance secondBalance = accountBalanceRepository.findByAccountIdForUpdate(secondId).orElse(null);
 
         if (firstBalance == null || secondBalance == null) {
-            sendResponse(responseObserver, false, "Account balance not found");
-            return;
+            throw new LedgerExecutionException("Account balance not found");
         }
 
         AccountBalance fromBalance = fromAccountId.equals(firstId) ? firstBalance : secondBalance;
         AccountBalance toBalance = toAccountId.equals(firstId) ? firstBalance : secondBalance;
 
-        Account fromAccount = fromBalance.getAccount();
-        Account toAccount = toBalance.getAccount();
+        return new LockedBalances(fromBalance, toBalance);
+    }
 
+    private void validateTransferPreconditions(
+            Account fromAccount,
+            Account toAccount,
+            AccountBalance fromBalance,
+            long amountMinor,
+            Currency currency
+    ) {
         if (fromAccount == null || toAccount == null) {
-            sendResponse(responseObserver, false, "One or both accounts not found");
-            return;
+            throw new LedgerExecutionException("One or both accounts not found");
         }
 
         if (fromAccount.getStatus() != AccountStatus.ACTIVE || toAccount.getStatus() != AccountStatus.ACTIVE) {
-            sendResponse(responseObserver, false, "One or both accounts are not active");
-            return;
+            throw new LedgerExecutionException("One or both accounts are not active");
         }
 
         if (fromAccount.getCurrency() != currency || toAccount.getCurrency() != currency) {
-            sendResponse(responseObserver, false, "Currency mismatch");
-            return;
+            throw new LedgerExecutionException("Currency mismatch");
         }
-
 
         if (fromBalance.getBalanceMinor() < amountMinor) {
-            sendResponse(responseObserver, false, "Insufficient funds");
-            return;
+            throw new LedgerExecutionException("Insufficient funds");
         }
+    }
 
-        LedgerTransaction transaction = new LedgerTransaction();
-        transaction.setOperationId(operationId);
-        transaction.setOperationType(LedgerTransactionOperationType.TRANSFER);
-        transaction.setStatus(LedgerTransactionStatus.COMPLETED);
-        transaction.setCreatedAt(LocalDateTime.now());
-        transaction = ledgerTransactionRepository.save(transaction);
-
-        LedgerEntry debitEntry = createLedgerEntry(transaction, fromAccount, -amountMinor, currency);
-        LedgerEntry creditEntry = createLedgerEntry(transaction, toAccount, amountMinor, currency);
-
-        ledgerEntryRepository.saveAll(List.of(debitEntry, creditEntry));
+    private void persistTransferAndUpdateBalances(
+            UUID operationId,
+            Account fromAccount,
+            Account toAccount,
+            AccountBalance fromBalance,
+            AccountBalance toBalance,
+            long amountMinor
+    ) {
+        ledgerTransactionService.createAndSaveLedgerTransactionAndEntries(
+                operationId,
+                LedgerTransactionOperationType.TRANSFER,
+                fromAccount,
+                toAccount,
+                amountMinor
+        );
 
         LocalDateTime now = LocalDateTime.now();
         fromBalance.setBalanceMinor(Math.subtractExact(fromBalance.getBalanceMinor(), amountMinor));
@@ -149,8 +188,6 @@ public class LedgerTransferGrpcService extends LedgerGrpcServiceGrpc.LedgerGrpcS
         toBalance.setUpdatedAt(now);
 
         accountBalanceRepository.saveAll(List.of(fromBalance, toBalance));
-
-        sendResponse(responseObserver, true, "");
     }
 
     private AccountSnapshot buildSnapshot(UUID accountId) {
@@ -180,13 +217,13 @@ public class LedgerTransferGrpcService extends LedgerGrpcServiceGrpc.LedgerGrpcS
         responseObserver.onCompleted();
     }
 
-    private LedgerEntry createLedgerEntry(LedgerTransaction transaction, Account account, long amountMinor, Currency currency) {
-        return LedgerEntry.builder()
-                .transaction(transaction)
-                .account(account)
-                .amountMinor(amountMinor)
-                .currency(currency)
-                .createdAt(LocalDateTime.now())
-                .build();
+
+    private record LockedBalances(AccountBalance fromBalance, AccountBalance toBalance) {
+    }
+
+    private static final class LedgerExecutionException extends RuntimeException {
+        private LedgerExecutionException(String message) {
+            super(message);
+        }
     }
 }
