@@ -23,7 +23,7 @@ public class LedgerTransaction {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(nullable = false, name = "operation_id")
+    @Column(nullable = false, name = "operation_id", unique = true)
     private UUID operationId;
 
     @Enumerated(EnumType.STRING)

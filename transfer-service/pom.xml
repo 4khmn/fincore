@@ -121,12 +121,6 @@
             <version>3.1.0.RELEASE</version>
         </dependency>
 
-        <!-- Для @javax.annotation.Generated в сгенерированном gRPC коде на Java 17/21 -->
-        <dependency>
-            <groupId>jakarta.annotation</groupId>
-            <artifactId>jakarta.annotation-api</artifactId>
-        </dependency>
-
         <dependency>
             <groupId>com.fincore</groupId>
             <artifactId>ledger-contract</artifactId>

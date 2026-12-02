@@ -114,11 +114,17 @@ public class AccountServiceImpl implements AccountService {
 
         ledgerEntryRepository.saveAll(List.of(systemEntry, userEntry));
 
-        AccountBalance balance = account.getBalance();
+        AccountBalance userBalance = account.getBalance();
+        AccountBalance systemBalance = systemAccount.getBalance();
 
-        balance.setBalanceMinor(Math.addExact(balance.getBalanceMinor(), needToAddAmountMinor));
-        balance.setUpdatedAt(LocalDateTime.now());
-        accountBalanceRepository.save(balance);
+        LocalDateTime now = LocalDateTime.now();
+
+        systemBalance.setBalanceMinor(Math.subtractExact(systemBalance.getBalanceMinor(), needToAddAmountMinor));
+        systemBalance.setUpdatedAt(now);
+
+        userBalance.setBalanceMinor(Math.addExact(userBalance.getBalanceMinor(), needToAddAmountMinor));
+        userBalance.setUpdatedAt(now);
+        accountBalanceRepository.saveAll(List.of(systemBalance, userBalance));
 
         IdempotencyRecord idempotencyRecord = IdempotencyRecord.builder()
                 .userId(ownerId)

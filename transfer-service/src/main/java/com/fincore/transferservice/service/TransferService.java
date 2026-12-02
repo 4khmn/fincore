@@ -4,7 +4,6 @@ import com.fincore.transferservice.dto.CreateTransferRequestDto;
 import com.fincore.transferservice.dto.TransferResponseDto;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-
 import java.util.UUID;
 
 public interface TransferService {

@@ -11,6 +11,10 @@ import java.util.UUID;
 @Repository
 public interface TransferRepository extends JpaRepository<Transfer, UUID> {
 
-    Page<Transfer> findAllBySenderUserIdOrReceiverUserId(UUID currentUserId, Pageable pageable);
+    Page<Transfer> findAllBySenderUserIdOrReceiverUserId(
+            UUID senderUserId,
+            UUID receiverUserId,
+            Pageable pageable
+    );
 
 }
