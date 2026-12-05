@@ -12,7 +12,6 @@ public interface TransferService {
 
     TransferMajorResponseDto getTransferById(UUID id, UUID ownerId);
 
-    Page<TransferMinorResponseDto> getCurrentUserTransfers(Pageable pageRequest, UUID ownerId);
 
     TransferMajorResponseDto createTransfer(CreateTransferRequestDto dto, UUID idempotencyKey, UUID ownerId);
 }

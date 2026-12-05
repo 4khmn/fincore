@@ -6,7 +6,6 @@ import com.fincore.ledger.grpc.v1.ExecuteTransferResponse;
 import com.fincore.transferservice.client.LedgerGrpcClient;
 import com.fincore.transferservice.dto.CreateTransferRequestDto;
 import com.fincore.transferservice.dto.TransferMajorResponseDto;
-import com.fincore.transferservice.dto.TransferMinorResponseDto;
 import com.fincore.transferservice.entity.IdempotencyRecord;
 import com.fincore.transferservice.entity.Transfer;
 import com.fincore.transferservice.entity.TransferStatusHistory;
@@ -22,14 +21,10 @@ import io.grpc.StatusRuntimeException;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
-import org.springframework.http.HttpStatus;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -63,16 +58,6 @@ public class TransferServiceImpl implements TransferService {
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public Page<TransferMinorResponseDto> getCurrentUserTransfers(Pageable pageable, UUID ownerId) {
-        Page<Transfer> transfers = transferRepository.
-                findAllBySenderUserIdOrReceiverUserId(ownerId, ownerId, pageable);
-        return new PageImpl<>(
-                mapper.toMinorDtos(transfers.getContent()), pageable, transfers.getTotalElements()
-        );
-    }
-
-    @Override
     public TransferMajorResponseDto createTransfer(CreateTransferRequestDto dto, UUID idempotencyKey, UUID ownerId) {
         validateCanCreateTransfer(dto, idempotencyKey);
         String requestHash = calculateRequestHash(dto);
@@ -85,11 +70,15 @@ public class TransferServiceImpl implements TransferService {
 
         String currency = verifyAndResolveCurrency(dto, ownerId);
 
-        Transfer transfer = createPendingTransferWithIdempotency(
-                ownerId, dto, amountMinor, currency, idempotencyKey, requestHash
-        );
-
-        return executeTransferInLedger(transfer, dto, amountMinor, currency);
+        try {
+            Transfer transfer = createPendingTransferWithIdempotency(
+                    ownerId, dto, amountMinor, currency, idempotencyKey, requestHash
+            );
+            return executeTransferInLedger(transfer, dto, amountMinor, currency);
+        } catch (DataIntegrityViolationException ex) {
+            return findExistingTransfer(ownerId, idempotencyKey, requestHash)
+                    .orElseThrow(() -> ex);
+        }
     }
 
     private Optional<TransferMajorResponseDto> findExistingTransfer(

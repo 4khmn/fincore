@@ -3,13 +3,10 @@ package com.fincore.transferservice.controller;
 import com.fincore.transferservice.controller.api.TransferController;
 import com.fincore.transferservice.dto.CreateTransferRequestDto;
 import com.fincore.transferservice.dto.TransferMajorResponseDto;
-import com.fincore.transferservice.dto.TransferMinorResponseDto;
 import com.fincore.transferservice.service.TransferService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -40,16 +37,6 @@ public class TransferControllerImpl implements TransferController {
         return ResponseEntity.status(HttpStatus.CREATED).body(createdTransfer);
     }
 
-    @Override
-    @GetMapping
-    public ResponseEntity<Page<TransferMinorResponseDto>> getCurrentUserTransfers(Pageable pageable,
-                                                                                  @AuthenticationPrincipal Jwt jwt) {
-        UUID ownerId = UUID.fromString(jwt.getSubject());
-        log.info("GET /api/v1/transfers - Fetching all transfers for user (id): {} ", ownerId);
-        Page<TransferMinorResponseDto> transfers = transferService.getCurrentUserTransfers(pageable, ownerId);
-        log.info("GET /api/vq/transfers - Found: {} transfers, user: {}", transfers.getTotalElements(), ownerId);
-        return ResponseEntity.ok(transfers);
-    }
 
     @Override
     @GetMapping("/{id}")

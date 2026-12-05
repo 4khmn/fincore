@@ -2,13 +2,10 @@ package com.fincore.transferservice.controller.api;
 
 import com.fincore.transferservice.dto.CreateTransferRequestDto;
 import com.fincore.transferservice.dto.TransferMajorResponseDto;
-import com.fincore.transferservice.dto.TransferMinorResponseDto;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
@@ -30,12 +27,6 @@ public interface TransferController {
     @ApiResponse(responseCode = "422", description = "недостаточно средств или операция невозможна")
     ResponseEntity<TransferMajorResponseDto> createTransfer(CreateTransferRequestDto dto, UUID idempotencyKey, Jwt jwt);
 
-    @Operation(
-            summary = "Просмотр переводов текущего пользоватя (отправитель + получатель)",
-            security = @SecurityRequirement(name = "JWT")
-    )
-
-    ResponseEntity<Page<TransferMinorResponseDto>> getCurrentUserTransfers(Pageable pageable, Jwt jwt);
 
     @Operation(
             summary = "Просмотр конкретного перевода по id",
