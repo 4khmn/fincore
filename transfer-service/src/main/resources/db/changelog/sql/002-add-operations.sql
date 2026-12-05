@@ -1,4 +1,3 @@
-
 --liquibase formatted sql
 
 --changeset denis:002-add-operations
@@ -12,7 +11,6 @@ CREATE TABLE operations (
         amount_minor BIGINT NOT NULL,
         currency VARCHAR(3) NOT NULL,
         reference_id UUID NOT NULL,
-        external_event_id VARCHAR(255) NULL UNIQUE,
         created_at TIMESTAMPTZ NOT NULL
 );
 

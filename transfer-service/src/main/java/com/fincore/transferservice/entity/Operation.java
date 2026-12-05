@@ -53,9 +53,6 @@ public class Operation {
     @Column(name = "reference_id", nullable = false, updatable = false)
     private UUID referenceId;
 
-    @Column(name = "external_event_id", unique = true, updatable = false)
-    private String externalEventId;
-
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 }
