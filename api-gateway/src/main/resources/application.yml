@@ -25,4 +25,4 @@ spring:
             - id: transfer-service
               uri: http://localhost:8083
               predicates:
-                - Path=/api/v1/transfers/**
+                - Path=/api/v1/transfers/**, /api/v1/operations/**

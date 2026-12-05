@@ -5,11 +5,11 @@ import com.fincore.ledger.grpc.v1.CheckAccountsRequest;
 import com.fincore.ledger.grpc.v1.CheckAccountsResponse;
 import com.fincore.ledger.grpc.v1.ExecuteTransferRequest;
 import com.fincore.ledger.grpc.v1.ExecuteTransferResponse;
+import com.fincore.ledger.grpc.v1.GetAccountsByOwnerRequest;
+import com.fincore.ledger.grpc.v1.GetAccountsByOwnerResponse;
 import com.fincore.ledger.grpc.v1.LedgerGrpcServiceGrpc;
 import com.fincore.ledgerservice.entity.Account;
 import com.fincore.ledgerservice.entity.AccountBalance;
-import com.fincore.ledgerservice.entity.LedgerEntry;
-import com.fincore.ledgerservice.entity.LedgerTransaction;
 import com.fincore.ledgerservice.entity.enums.AccountStatus;
 import com.fincore.ledgerservice.entity.enums.Currency;
 import com.fincore.ledgerservice.entity.enums.LedgerTransactionOperationType;
@@ -26,6 +26,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Slf4j
 @GrpcService
@@ -49,6 +50,34 @@ public class LedgerTransferGrpcService extends LedgerGrpcServiceGrpc.LedgerGrpcS
         CheckAccountsResponse response = CheckAccountsResponse.newBuilder()
                 .setFromAccount(buildSnapshot(fromId))
                 .setToAccount(buildSnapshot(toId))
+                .build();
+
+        responseObserver.onNext(response);
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void getAccountsByOwner(
+            GetAccountsByOwnerRequest request,
+            StreamObserver<GetAccountsByOwnerResponse> responseObserver
+    ) {
+        log.info("gRPC getAccountsByOwner request for userId={}", request.getUserId());
+        UUID userId = UUID.fromString(request.getUserId());
+
+        List<Account> accounts = accountRepository.findByOwnerUserId(userId);
+
+        List<AccountSnapshot> snapshots = accounts.stream()
+                .map(acc -> AccountSnapshot.newBuilder()
+                        .setAccountId(acc.getId().toString())
+                        .setOwnerUserId(acc.getOwnerUserId() != null ? acc.getOwnerUserId().toString() : "")
+                        .setCurrency(acc.getCurrency().name())
+                        .setExists(true)
+                        .build())
+                .collect(Collectors.toList());
+
+        GetAccountsByOwnerResponse response = GetAccountsByOwnerResponse.newBuilder()
+                .addAllAccounts(snapshots)
                 .build();
 
         responseObserver.onNext(response);

@@ -7,14 +7,18 @@ import com.fincore.transferservice.client.LedgerGrpcClient;
 import com.fincore.transferservice.dto.CreateTransferRequestDto;
 import com.fincore.transferservice.dto.TransferMajorResponseDto;
 import com.fincore.transferservice.entity.IdempotencyRecord;
+import com.fincore.transferservice.entity.Operation;
 import com.fincore.transferservice.entity.Transfer;
 import com.fincore.transferservice.entity.TransferStatusHistory;
+import com.fincore.transferservice.entity.enums.OperationStatus;
+import com.fincore.transferservice.entity.enums.OperationType;
 import com.fincore.transferservice.entity.enums.TransferStatus;
 import com.fincore.transferservice.exception.CurrencyMismatchException;
 import com.fincore.transferservice.exception.MissMatchIdempotencyKeyException;
 import com.fincore.transferservice.exception.TransferRejectedException;
 import com.fincore.transferservice.mapper.TransferMapper;
 import com.fincore.transferservice.repository.IdempotencyRecordRepository;
+import com.fincore.transferservice.repository.OperationRepository;
 import com.fincore.transferservice.repository.TransferRepository;
 import com.fincore.transferservice.repository.TransferStatusHistoryRepository;
 import io.grpc.StatusRuntimeException;
@@ -31,6 +35,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Optional;
@@ -44,6 +50,7 @@ public class TransferServiceImpl implements TransferService {
     private final TransferRepository transferRepository;
     private final IdempotencyRecordRepository idempotencyRecordRepository;
     private final TransferStatusHistoryRepository transferStatusHistoryRepository;
+    private final OperationRepository operationRepository;
     private final TransferMapper mapper;
     private final LedgerGrpcClient ledgerGrpcClient;
 
@@ -167,6 +174,7 @@ public class TransferServiceImpl implements TransferService {
         transfer = transferRepository.save(transfer);
 
         saveStatusHistory(transfer, TransferStatus.PENDING, "Transfer created");
+        saveOperationRecord(transfer);
 
         IdempotencyRecord record = IdempotencyRecord.builder()
                 .userId(ownerId)
@@ -181,12 +189,29 @@ public class TransferServiceImpl implements TransferService {
         return transfer;
     }
 
+    private void saveOperationRecord(Transfer transfer) {
+        Operation operation = Operation.builder()
+                .id(UUID.randomUUID())
+                .senderAccountId(transfer.getFromAccountId())
+                .receiverAccountId(transfer.getToAccountId())
+                .operationType(OperationType.TRANSFER)
+                .status(OperationStatus.PENDING)
+                .amountMinor(transfer.getAmountMinor())
+                .currency(transfer.getCurrency())
+                .referenceId(transfer.getId())
+                .createdAt(OffsetDateTime.of(transfer.getCreatedAt(), ZoneOffset.UTC))
+                .build();
+
+        operationRepository.save(operation);
+    }
+
     private void markProcessing(Transfer transfer) {
         transfer.setStatus(TransferStatus.PROCESSING);
         transfer.setUpdatedAt(LocalDateTime.now());
         transferRepository.save(transfer);
 
         saveStatusHistory(transfer, TransferStatus.PROCESSING, "Sending transfer to ledger");
+        updateOperationStatus(transfer.getId(), OperationStatus.PROCESSING);
     }
 
     private TransferMajorResponseDto markCompleted(Transfer transfer) {
@@ -195,6 +220,7 @@ public class TransferServiceImpl implements TransferService {
         Transfer saved = transferRepository.save(transfer);
 
         saveStatusHistory(saved, TransferStatus.COMPLETED, "Completed by ledger");
+        updateOperationStatus(transfer.getId(), OperationStatus.COMPLETED);
 
         return mapper.toMajorDto(saved);
     }
@@ -208,6 +234,14 @@ public class TransferServiceImpl implements TransferService {
                 ? "Rejected by ledger"
                 : reason;
         saveStatusHistory(transfer, TransferStatus.FAILED, safeReason);
+        updateOperationStatus(transfer.getId(), OperationStatus.FAILED);
+    }
+
+    private void updateOperationStatus(UUID transferId, OperationStatus status) {
+        operationRepository.findByReferenceId(transferId).ifPresent(operation -> {
+            operation.setStatus(status);
+            operationRepository.save(operation);
+        });
     }
 
     private void saveStatusHistory(

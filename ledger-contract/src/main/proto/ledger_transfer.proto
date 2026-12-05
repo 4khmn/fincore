@@ -8,6 +8,7 @@ option java_package = "com.fincore.ledger.grpc.v1";
 service LedgerGrpcService {
   rpc CheckAccounts (CheckAccountsRequest) returns (CheckAccountsResponse);
   rpc ExecuteTransfer (ExecuteTransferRequest) returns (ExecuteTransferResponse);
+  rpc GetAccountsByOwner (GetAccountsByOwnerRequest) returns (GetAccountsByOwnerResponse);
 }
 
 message CheckAccountsRequest {
@@ -38,4 +39,12 @@ message ExecuteTransferRequest {
 message ExecuteTransferResponse {
   bool success = 1;
   string error_message = 2;
+}
+
+message GetAccountsByOwnerRequest {
+  string user_id = 1;
+}
+
+message GetAccountsByOwnerResponse {
+  repeated AccountSnapshot accounts = 1;
 }
