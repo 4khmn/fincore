@@ -1,15 +1,18 @@
 package com.fincore.ledgerservice.service;
 
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fincore.ledgerservice.dto.AccountCreateDto;
 import com.fincore.ledgerservice.dto.AccountResponseDto;
 import com.fincore.ledgerservice.dto.TopUpRequestDto;
 import com.fincore.ledgerservice.dto.TopUpResponseDto;
 import com.fincore.ledgerservice.dto.SummaryBalancesDto;
+import com.fincore.ledgerservice.dto.TopUpEventDto;
 import com.fincore.ledgerservice.entity.Account;
 import com.fincore.ledgerservice.entity.AccountBalance;
 import com.fincore.ledgerservice.entity.IdempotencyRecord;
 import com.fincore.ledgerservice.entity.LedgerTransaction;
+import com.fincore.ledgerservice.entity.OutboxEvent;
 import com.fincore.ledgerservice.entity.enums.AccountType;
 import com.fincore.ledgerservice.entity.enums.AccountStatus;
 import com.fincore.ledgerservice.entity.enums.Currency;
@@ -21,6 +24,7 @@ import com.fincore.ledgerservice.mapper.AccountMapper;
 import com.fincore.ledgerservice.repository.AccountRepository;
 import com.fincore.ledgerservice.repository.IdempotencyRecordRepository;
 import com.fincore.ledgerservice.repository.AccountBalanceRepository;
+import com.fincore.ledgerservice.repository.OutboxEventRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -46,9 +50,11 @@ public class AccountServiceImpl implements AccountService {
     private final AccountRepository accountRepository;
     private final IdempotencyRecordRepository idempotencyRecordRepository;
     private final AccountBalanceRepository accountBalanceRepository;
+    private final OutboxEventRepository outboxEventRepository;
     private final ExchangeRateService exchangeRateService;
     private final LedgerTransactionService ledgerTransactionService;
     private final AccountMapper mapper;
+    private final ObjectMapper objectMapper;
 
 
     @Override
@@ -141,7 +147,34 @@ public class AccountServiceImpl implements AccountService {
 
         idempotencyRecordRepository.save(idempotencyRecord);
 
+        saveTopUpOutboxEvent(transaction, account, needToAddAmountMinor, now);
+
         return buildTopUpResponseDto(transaction, dto.amount(), account);
+    }
+
+    private void saveTopUpOutboxEvent(LedgerTransaction transaction, Account account, long amountMinor, LocalDateTime now) {
+        try {
+            TopUpEventDto eventDto = new TopUpEventDto(
+                    transaction.getId(),
+                    account.getId(),
+                    amountMinor,
+                    account.getCurrency().name(),
+                    transaction.getStatus().name(),
+                    now
+            );
+            String payload = objectMapper.writeValueAsString(eventDto);
+            OutboxEvent outboxEvent = OutboxEvent.builder()
+                    .aggregateType("ACCOUNT")
+                    .aggregateId(account.getId().toString())
+                    .eventType("TOP_UP")
+                    .payload(payload)
+                    .processed(false)
+                    .build();
+            outboxEventRepository.save(outboxEvent);
+        } catch (Exception e) {
+            log.error("Failed to create outbox event for top-up", e);
+            throw new RuntimeException("Failed to create outbox event", e);
+        }
     }
 
     @Override
