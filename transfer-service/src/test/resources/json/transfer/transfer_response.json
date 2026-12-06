@@ -1,0 +1,9 @@
+{
+  "id": "123e4567-e89b-12d3-a456-426614174000",
+  "fromAccountId": "123e4567-e89b-12d3-a456-426614174111",
+  "toAccountId": "123e4567-e89b-12d3-a456-426614174222",
+  "amount": 100.00,
+  "currency": "RUB",
+  "status": "COMPLETED",
+  "description": "Integration test transfer"
+}

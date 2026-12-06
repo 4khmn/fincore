@@ -1,0 +1,39 @@
+{
+  "content": [
+    {
+      "id": "123e4567-e89b-12d3-a456-426614175000",
+      "senderAccountId": "123e4567-e89b-12d3-a456-426614174111",
+      "receiverAccountId": "123e4567-e89b-12d3-a456-426614174222",
+      "operationType": "TRANSFER",
+      "status": "COMPLETED",
+      "amount": 100.00,
+      "currency": "RUB",
+      "referenceId": "123e4567-e89b-12d3-a456-426614174000"
+    }
+  ],
+  "pageable": {
+    "pageNumber": 0,
+    "pageSize": 20,
+    "sort": {
+      "sorted": false,
+      "empty": true,
+      "unsorted": true
+    },
+    "offset": 0,
+    "paged": true,
+    "unpaged": false
+  },
+  "totalElements": 1,
+  "totalPages": 1,
+  "last": true,
+  "size": 20,
+  "number": 0,
+  "sort": {
+    "sorted": false,
+    "empty": true,
+    "unsorted": true
+  },
+  "numberOfElements": 1,
+  "first": true,
+  "empty": false
+}
