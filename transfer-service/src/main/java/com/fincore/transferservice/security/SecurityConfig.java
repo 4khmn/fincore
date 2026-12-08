@@ -18,7 +18,6 @@ import org.springframework.security.web.SecurityFilterChain;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 
-
 @Configuration
 @EnableWebSecurity
 @RequiredArgsConstructor
@@ -43,7 +42,6 @@ public class SecurityConfig {
 
     @Bean
     public JwtDecoder jwtDecoder(@Value("${jwt.secret}") String secret) {
-
         SecretKey secretKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         return NimbusJwtDecoder
                 .withSecretKey(secretKey)
