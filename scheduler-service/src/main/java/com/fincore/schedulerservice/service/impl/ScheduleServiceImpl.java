@@ -1,0 +1,132 @@
+package com.fincore.schedulerservice.service.impl;
+
+import com.fincore.schedulerservice.dto.*;
+import com.fincore.schedulerservice.entity.ScheduledOperation;
+import com.fincore.schedulerservice.entity.enums.ScheduleStatus;
+import com.fincore.schedulerservice.entity.enums.ScheduleType;
+import com.fincore.schedulerservice.exception.ScheduleValidationException;
+import com.fincore.schedulerservice.mapper.ExecutionMapper;
+import com.fincore.schedulerservice.mapper.ScheduleMapper;
+import com.fincore.schedulerservice.repository.ScheduledExecutionRepository;
+import com.fincore.schedulerservice.repository.ScheduledOperationRepository;
+import com.fincore.schedulerservice.service.ScheduleService;
+import jakarta.persistence.EntityNotFoundException;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ScheduleServiceImpl implements ScheduleService {
+
+    private final ScheduledOperationRepository operationRepository;
+    private final ScheduledExecutionRepository executionRepository;
+    private final ScheduleMapper scheduleMapper;
+    private final ExecutionMapper executionMapper;
+
+    @Override
+    @Transactional
+    public ScheduleShortResponseDto createSchedule(ScheduleCreateDto dto, UUID ownerId) {
+        log.info("Creating schedule for user: {}, type: {}", ownerId, dto.scheduleType());
+        validateCreateDto(dto);
+
+        ScheduledOperation operation = scheduleMapper.toEntity(dto, ownerId);
+        ScheduledOperation saved = operationRepository.save(operation);
+        log.info("Schedule successfully created with id: {}", saved.getId());
+        return scheduleMapper.toShortDto(saved);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<ScheduleShortResponseDto> getAllSchedulesByUser(
+            UUID ownerId,
+            ScheduleStatus status,
+            ScheduleType scheduleType,
+            Pageable pageable
+    ) {
+        log.info("Fetching schedules for user: {}, status: {}, type: {}", ownerId, status, scheduleType);
+
+        Page<ScheduledOperation> operations = operationRepository.findAllByFilters(
+                ownerId, status, scheduleType, pageable);
+        return operations.map(scheduleMapper::toShortDto);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ScheduleResponseDto getScheduleById(UUID scheduleId, UUID ownerId) {
+        log.info("Fetching schedule by id: {} for user: {}", scheduleId, ownerId);
+        ScheduledOperation operation = findOperationOrThrow(scheduleId, ownerId);
+        return scheduleMapper.toDto(operation);
+    }
+
+    @Override
+    @Transactional
+    public ScheduleResponseDto updateSchedule(UUID scheduleId, UUID ownerId, ScheduleUpdateDto dto) {
+        log.info("Updating schedule: {} for user: {}", scheduleId, ownerId);
+        ScheduledOperation operation = findOperationOrThrow(scheduleId, ownerId);
+
+        if (operation.getStatus() != ScheduleStatus.ACTIVE) {
+            throw new ScheduleValidationException("Only active schedules can be updated");
+        }
+
+        if (dto.amount() != null) {
+            operation.setAmountMinor(dto.amount().multiply(BigDecimal.valueOf(100)).longValue());
+        }
+
+        ScheduledOperation updated = operationRepository.save(operation);
+        log.info("Schedule: {} was successfully updated", scheduleId);
+        return scheduleMapper.toDto(updated);
+    }
+
+    @Override
+    @Transactional
+    public void cancelSchedule(UUID scheduleId, UUID ownerId) {
+        log.info("Cancelling schedule: {} for user: {}", scheduleId, ownerId);
+        ScheduledOperation operation = findOperationOrThrow(scheduleId, ownerId);
+
+        operation.setStatus(ScheduleStatus.CANCELLED);
+        operation.setNextExecutionAt(null);
+        operationRepository.save(operation);
+        log.info("Schedule: {} was successfully cancelled", scheduleId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<ExecutionResponseDto> getScheduleExecutions(UUID scheduleId, UUID ownerId, Pageable pageable) {
+        log.info("Fetching executions for schedule: {} and user: {}", scheduleId, ownerId);
+        findOperationOrThrow(scheduleId, ownerId);
+
+        return executionRepository.findAllByScheduledOperationId(scheduleId, pageable)
+                .map(executionMapper::toDto);
+    }
+
+    private ScheduledOperation findOperationOrThrow(UUID scheduleId, UUID ownerId) {
+        return operationRepository.findByIdAndOwnerUserId(scheduleId, ownerId)
+                .orElseThrow(() -> new EntityNotFoundException("Schedule not found or access denied"));
+    }
+
+    private void validateCreateDto(ScheduleCreateDto dto) {
+        if (dto.amount().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new ScheduleValidationException("Amount must be greater than zero");
+        }
+        ScheduleType type;
+        try {
+            type = ScheduleType.valueOf(dto.scheduleType());
+        } catch (IllegalArgumentException e) {
+            throw new ScheduleValidationException("Invalid schedule type: " + dto.scheduleType());
+        }
+        if (type == ScheduleType.ONCE && dto.executeAt() == null) {
+            throw new ScheduleValidationException("ExecuteAt is required for ONCE schedule");
+        }
+        if (type == ScheduleType.RECURRING && dto.cronExpression() == null) {
+            throw new ScheduleValidationException("CronExpression is required for RECURRING schedule");
+        }
+    }
+}

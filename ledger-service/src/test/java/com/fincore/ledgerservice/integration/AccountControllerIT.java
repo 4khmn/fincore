@@ -1,0 +1,60 @@
+package com.fincore.ledgerservice.integration;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fincore.ledgerservice.dto.AccountCreateDto;
+import com.fincore.ledgerservice.entity.enums.Currency;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.UUID;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureMockMvc
+class AccountControllerIT extends BaseIT {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Test
+    @Sql("/sql/account/init_accounts.sql")
+    void getAccountById_shouldReturnAccount() throws Exception {
+        UUID accountId = UUID.fromString("123e4567-e89b-12d3-a456-426614174000");
+        String userId = "123e4567-e89b-12d3-a456-426614174999";
+
+        String expectedJson = Files.readString(Path.of("src/test/resources/json/account/account_response.json"));
+
+        mockMvc.perform(get("/api/v1/accounts/{id}", accountId)
+                        .with(jwt().jwt(jwt -> jwt.subject(userId))))
+                .andExpect(status().isOk())
+                .andExpect(content().json(expectedJson));
+    }
+
+    @Test
+    void createAccount_shouldReturnCreatedAccount() throws Exception {
+        String userId = UUID.randomUUID().toString();
+        AccountCreateDto requestDto = new AccountCreateDto(Currency.RUB);
+
+        mockMvc.perform(post("/api/v1/accounts")
+                        .with(jwt().jwt(jwt -> jwt.subject(userId)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(requestDto)))
+                .andExpect(status().isCreated())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON));
+    }
+}

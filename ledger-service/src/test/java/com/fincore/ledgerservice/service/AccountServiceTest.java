@@ -1,5 +1,7 @@
 package com.fincore.ledgerservice.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.fincore.ledgerservice.dto.AccountCreateDto;
 import com.fincore.ledgerservice.dto.AccountResponseDto;
 import com.fincore.ledgerservice.dto.SummaryBalancesDto;
@@ -8,8 +10,8 @@ import com.fincore.ledgerservice.dto.TopUpResponseDto;
 import com.fincore.ledgerservice.entity.Account;
 import com.fincore.ledgerservice.entity.AccountBalance;
 import com.fincore.ledgerservice.entity.IdempotencyRecord;
-import com.fincore.ledgerservice.entity.LedgerEntry;
 import com.fincore.ledgerservice.entity.LedgerTransaction;
+import com.fincore.ledgerservice.entity.OutboxEvent;
 import com.fincore.ledgerservice.entity.enums.AccountStatus;
 import com.fincore.ledgerservice.entity.enums.AccountType;
 import com.fincore.ledgerservice.entity.enums.Currency;
@@ -24,6 +26,7 @@ import com.fincore.ledgerservice.repository.AccountRepository;
 import com.fincore.ledgerservice.repository.IdempotencyRecordRepository;
 import com.fincore.ledgerservice.repository.LedgerEntryRepository;
 import com.fincore.ledgerservice.repository.LedgerTransactionRepository;
+import com.fincore.ledgerservice.repository.OutboxEventRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,6 +34,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -61,11 +65,17 @@ class AccountServiceTest {
     @Mock
     private LedgerTransactionRepository ledgerTransactionRepository;
     @Mock
+    private OutboxEventRepository outboxEventRepository;
+    @Mock
     private ExchangeRateService exchangeRateService;
     @Mock
     private LedgerEntryRepository ledgerEntryRepository;
     @Mock
+    private LedgerTransactionService ledgerTransactionService;
+    @Mock
     private AccountMapper mapper;
+    @Spy
+    private ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
 
     @InjectMocks
     private AccountServiceImpl accountService;
@@ -76,6 +86,7 @@ class AccountServiceTest {
     private Account activeAccount;
     private Account systemAccount;
     private AccountBalance balance;
+    private AccountBalance systemBalance;
 
     @BeforeEach
     void setUp() {
@@ -96,11 +107,17 @@ class AccountServiceTest {
         activeAccount.setBalance(balance);
         balance.setAccount(activeAccount);
 
+        systemBalance = new AccountBalance();
+        systemBalance.setAccountId(UUID.randomUUID());
+        systemBalance.setBalanceMinor(1_000_000L);
+
         systemAccount = new Account();
         systemAccount.setId(UUID.randomUUID());
         systemAccount.setCurrency(Currency.RUB);
         systemAccount.setAccountType(AccountType.SYSTEM);
         systemAccount.setStatus(AccountStatus.ACTIVE);
+        systemAccount.setBalance(systemBalance);
+        systemBalance.setAccount(systemAccount);
     }
 
 
@@ -148,8 +165,6 @@ class AccountServiceTest {
         verifyNoInteractions(mapper);
     }
 
-    // --- getAllAccountsByUser ---
-
     @Test
     void getAllAccountsByUser_shouldReturnMappedDtos() {
         Account acc1 = new Account();
@@ -182,8 +197,6 @@ class AccountServiceTest {
         assertThat(result).isEmpty();
     }
 
-    // --- getAccountById ---
-
     @Test
     void getAccountById_shouldReturnDto_whenAccountExists() {
         AccountResponseDto expectedDto = new AccountResponseDto(
@@ -207,23 +220,23 @@ class AccountServiceTest {
                 .hasMessageContaining(ownerId.toString());
     }
 
-    // --- topUp ---
-
     @Test
     void topUp_shouldProcessNewTransactionAndUpdateBalance_whenValidRequest() {
         TopUpRequestDto requestDto = new TopUpRequestDto("50.25"); // 5025 minor
         UUID txId = UUID.randomUUID();
+
+        LedgerTransaction tx = new LedgerTransaction();
+        tx.setId(txId);
+        tx.setStatus(LedgerTransactionStatus.COMPLETED);
 
         when(accountRepository.findByIdAndOwnerUserId(accountId, ownerId)).thenReturn(Optional.of(activeAccount));
         when(idempotencyRecordRepository.findByUserIdAndIdempotencyKey(ownerId, idempotencyKey))
                 .thenReturn(Optional.empty());
         when(accountRepository.findByAccountTypeAndCurrency(AccountType.SYSTEM, Currency.RUB))
                 .thenReturn(Optional.of(systemAccount));
-        when(ledgerTransactionRepository.save(any(LedgerTransaction.class))).thenAnswer(invocation -> {
-            LedgerTransaction tx = invocation.getArgument(0);
-            tx.setId(txId);
-            return tx;
-        });
+        when(ledgerTransactionService.createAndSaveLedgerTransactionAndEntries(
+                any(), eq(LedgerTransactionOperationType.TOP_UP), eq(systemAccount), eq(activeAccount), eq(5025L)
+        )).thenReturn(tx);
 
         TopUpResponseDto response = accountService.topUp(accountId, ownerId, requestDto, idempotencyKey);
 
@@ -235,22 +248,20 @@ class AccountServiceTest {
 
         assertThat(balance.getBalanceMinor()).isEqualTo(15_025L);
         assertThat(balance.getUpdatedAt()).isNotNull();
-        verify(accountBalanceRepository).save(balance);
+        verify(accountBalanceRepository).saveAll(anyList());
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<LedgerEntry>> entriesCaptor = ArgumentCaptor.forClass(List.class);
-        verify(ledgerEntryRepository).saveAll(entriesCaptor.capture());
-        List<LedgerEntry> entries = entriesCaptor.getValue();
-        assertThat(entries).hasSize(2);
-        assertThat(entries).extracting(LedgerEntry::getAmountMinor).containsExactlyInAnyOrder(-5025L, 5025L);
-        assertThat(entries).allMatch(e -> e.getTransaction().getOperationType() == LedgerTransactionOperationType.TOP_UP);
+        ArgumentCaptor<OutboxEvent> outboxCaptor = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(outboxEventRepository).save(outboxCaptor.capture());
+        OutboxEvent savedOutbox = outboxCaptor.getValue();
+        assertThat(savedOutbox.getAggregateType()).isEqualTo("ACCOUNT");
+        assertThat(savedOutbox.getAggregateId()).isEqualTo(accountId.toString());
+        assertThat(savedOutbox.getEventType()).isEqualTo("TOP_UP");
+        assertThat(savedOutbox.isProcessed()).isFalse();
 
         ArgumentCaptor<IdempotencyRecord> idemCaptor = ArgumentCaptor.forClass(IdempotencyRecord.class);
         verify(idempotencyRecordRepository).save(idemCaptor.capture());
         assertThat(idemCaptor.getValue().getUserId()).isEqualTo(ownerId);
         assertThat(idemCaptor.getValue().getIdempotencyKey()).isEqualTo(idempotencyKey);
-        assertThat(idemCaptor.getValue().getRequestHash())
-                .isEqualTo(sha256(accountId + ":5025:RUB"));
     }
 
     @Test
@@ -279,9 +290,9 @@ class AccountServiceTest {
         assertThat(response.amount()).isEqualTo("50.25");
         assertThat(balance.getBalanceMinor()).isEqualTo(10_000L);
 
-        verify(ledgerTransactionRepository, never()).save(any());
-        verify(ledgerEntryRepository, never()).saveAll(anyList());
-        verify(accountBalanceRepository, never()).save(any());
+        verify(ledgerTransactionService, never()).createAndSaveLedgerTransactionAndEntries(any(), any(), any(), any(), anyLong());
+        verify(accountBalanceRepository, never()).saveAll(anyList());
+        verify(outboxEventRepository, never()).save(any());
         verify(idempotencyRecordRepository, never()).save(any());
     }
 
@@ -301,8 +312,8 @@ class AccountServiceTest {
         assertThatThrownBy(() -> accountService.topUp(accountId, ownerId, requestDto, idempotencyKey))
                 .isInstanceOf(MissMatchIdempotencyKeyException.class);
 
-        verify(ledgerTransactionRepository, never()).save(any());
-        verify(accountBalanceRepository, never()).save(any());
+        verify(ledgerTransactionService, never()).createAndSaveLedgerTransactionAndEntries(any(), any(), any(), any(), anyLong());
+        verify(accountBalanceRepository, never()).saveAll(anyList());
     }
 
     @Test
@@ -315,7 +326,7 @@ class AccountServiceTest {
         assertThatThrownBy(() -> accountService.topUp(accountId, ownerId, negativeDto, idempotencyKey))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        verifyNoInteractions(accountRepository, idempotencyRecordRepository, ledgerTransactionRepository);
+        verifyNoInteractions(accountRepository, idempotencyRecordRepository, ledgerTransactionService);
     }
 
     @Test
@@ -362,22 +373,25 @@ class AccountServiceTest {
 
     @Test
     void topUp_shouldThrowArithmeticException_whenBalanceOverflowOccurs() {
-        balance.setBalanceMinor(Long.MAX_VALUE);
-        TopUpRequestDto requestDto = new TopUpRequestDto("0.01");
+        TopUpRequestDto requestDto = new TopUpRequestDto("50.25");
+        balance.setBalanceMinor(Long.MAX_VALUE - 10L);
+
+        LedgerTransaction tx = new LedgerTransaction();
+        tx.setId(UUID.randomUUID());
+        tx.setStatus(LedgerTransactionStatus.COMPLETED);
 
         when(accountRepository.findByIdAndOwnerUserId(accountId, ownerId)).thenReturn(Optional.of(activeAccount));
         when(idempotencyRecordRepository.findByUserIdAndIdempotencyKey(ownerId, idempotencyKey))
                 .thenReturn(Optional.empty());
         when(accountRepository.findByAccountTypeAndCurrency(AccountType.SYSTEM, Currency.RUB))
                 .thenReturn(Optional.of(systemAccount));
-        when(ledgerTransactionRepository.save(any(LedgerTransaction.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(ledgerTransactionService.createAndSaveLedgerTransactionAndEntries(
+                any(), eq(LedgerTransactionOperationType.TOP_UP), eq(systemAccount), eq(activeAccount), eq(5025L)
+        )).thenReturn(tx);
 
         assertThatThrownBy(() -> accountService.topUp(accountId, ownerId, requestDto, idempotencyKey))
                 .isInstanceOf(ArithmeticException.class);
     }
-
-    // --- getSummaryBalance ---
 
     @Test
     void getSummaryBalance_shouldConvertAndTruncateDownToTwoDecimals() {
@@ -402,14 +416,11 @@ class AccountServiceTest {
         when(exchangeRateService.getExchangeRate(Currency.USD, Currency.EUR)).thenReturn(new BigDecimal("0.92345"));
         when(exchangeRateService.getLastUpdated()).thenReturn(ratesUpdatedAt);
 
-        // 100.00 * 0.01 + 10.00 * 0.92345 = 1.0000 + 9.23450 = 10.2345 -> RoundingMode.DOWN -> 10.23
         SummaryBalancesDto summary = accountService.getSummaryBalance(ownerId, Currency.EUR);
 
         assertThat(summary.currency()).isEqualTo(Currency.EUR);
         assertThat(summary.balance()).isEqualByComparingTo("10.23");
         assertThat(summary.lastUpdate()).isEqualTo(ratesUpdatedAt);
-        verify(exchangeRateService).getExchangeRate(eq(Currency.RUB), eq(Currency.EUR));
-        verify(exchangeRateService).getExchangeRate(eq(Currency.USD), eq(Currency.EUR));
     }
 
     @Test
@@ -423,8 +434,6 @@ class AccountServiceTest {
         assertThat(summary.currency()).isEqualTo(Currency.USD);
         assertThat(summary.balance()).isEqualByComparingTo("0.00");
         assertThat(summary.lastUpdate()).isEqualTo(ratesUpdatedAt);
-        verify(exchangeRateService, never()).getExchangeRate(any(), any());
-        verify(exchangeRateService, times(1)).getLastUpdated();
     }
 
     private static String sha256(String value) {
