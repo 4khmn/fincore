@@ -34,9 +34,15 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.FORBIDDEN, ex.getMessage(), request);
     }
 
-    @ExceptionHandler({ScheduleValidationException.class})
+    @ExceptionHandler({ScheduleValidationException.class, LedgerClientException.class})
     public ResponseEntity<ErrorResponse> handleBadRequestCustom(RuntimeException ex, HttpServletRequest request) {
         return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(SchedulerException.class)
+    public ResponseEntity<ErrorResponse> handleSchedulerError(RuntimeException ex, HttpServletRequest request) {
+        log.error("Scheduler error at {} {}: {}", request.getMethod(), request.getRequestURI(), ex.getMessage(), ex);
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage(), request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
