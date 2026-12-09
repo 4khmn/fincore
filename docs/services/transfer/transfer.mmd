@@ -5,16 +5,19 @@ config:
 ---
 erDiagram
     TRANSFERS ||--o{ TRANSFER_STATUS_HISTORY : has
+    TRANSFERS ||--|| IDEMPOTENCY_RECORDS : has
+    TRANSFERS ||--|| SCHEDULED_TRANSFER_EXECUTIONS : linked_by
 
     TRANSFERS {
         UUID id PK
         UUID sender_user_id
+        UUID receiver_user_id
         UUID from_account_id
         UUID to_account_id
         BIGINT amount_minor
         VARCHAR currency
         VARCHAR status
-        VARCHAR idempotency_key
+        VARCHAR description
         TIMESTAMP created_at
         TIMESTAMP updated_at
     }
@@ -23,5 +26,23 @@ erDiagram
         UUID id PK
         UUID transfer_id FK
         VARCHAR status
+        VARCHAR reason
         TIMESTAMP changed_at
+    }
+
+    IDEMPOTENCY_RECORDS {
+        UUID id PK
+        UUID user_id
+        UUID idempotency_key
+        VARCHAR request_hash
+        UUID transfer_id FK UK
+        TIMESTAMP created_at
+    }
+
+    SCHEDULED_TRANSFER_EXECUTIONS {
+        VARCHAR execution_key PK
+        UUID transfer_id FK
+        VARCHAR status
+        TIMESTAMP created_at
+        TIMESTAMP updated_at
     }

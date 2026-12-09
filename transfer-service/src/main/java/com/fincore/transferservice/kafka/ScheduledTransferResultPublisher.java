@@ -1,7 +1,6 @@
 package com.fincore.transferservice.kafka;
 
 import com.fincore.transferservice.dto.ScheduledTransferResultDto;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -19,7 +18,6 @@ public class ScheduledTransferResultPublisher {
     private static final String TOPIC = "transfer.scheduled.results";
 
     private final KafkaTemplate<String, Object> kafkaTemplate;
-    private final ObjectMapper objectMapper;
 
     public void publishResult(
             UUID executionId,
@@ -48,8 +46,7 @@ public class ScheduledTransferResultPublisher {
         );
 
         try {
-            String payload = objectMapper.writeValueAsString(dto);
-            kafkaTemplate.send(TOPIC, executionKey, payload);
+            kafkaTemplate.send(TOPIC, executionKey, dto);
             log.info("Published scheduled transfer result to {}: executionKey={}, status={}, transferId={}",
                     TOPIC, executionKey, status, transferId);
         } catch (Exception e) {

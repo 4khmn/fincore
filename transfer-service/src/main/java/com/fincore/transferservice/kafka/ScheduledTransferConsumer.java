@@ -37,7 +37,7 @@ public class ScheduledTransferConsumer {
     public void consumeScheduledTransfer(String message) {
         try {
             log.info("Received scheduled transfer command from Kafka: {}", message);
-            ScheduledTransferCommandDto command = objectMapper.readValue(message, ScheduledTransferCommandDto.class);
+            ScheduledTransferCommandDto command = parseCommand(message);
 
             // Идемпотентность по executionKey: если такой запуск уже обрабатывался, не повторяем перевод
             if (executionRepository.existsByExecutionKey(command.executionKey())) {
@@ -114,7 +114,7 @@ public class ScheduledTransferConsumer {
             log.error("Failed to process scheduled transfer command: {}", message, e);
             // Пытаемся опубликовать событие о неудаче, чтобы Scheduler мог обновить статус
             try {
-                ScheduledTransferCommandDto command = objectMapper.readValue(message, ScheduledTransferCommandDto.class);
+                ScheduledTransferCommandDto command = parseCommand(message);
                 resultPublisher.publishResult(
                         command.executionId(),
                         command.executionKey(),
@@ -130,6 +130,14 @@ public class ScheduledTransferConsumer {
             } catch (Exception ex) {
                 log.error("Failed to parse command for failure notification", ex);
             }
+        }
+    }
+
+    private ScheduledTransferCommandDto parseCommand(String raw) {
+        try {
+            return objectMapper.readValue(raw, ScheduledTransferCommandDto.class);
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Failed to parse scheduled transfer command: " + e.getMessage(), e);
         }
     }
 }

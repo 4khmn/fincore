@@ -53,7 +53,7 @@ public class ScheduleServiceImpl implements ScheduleService {
         log.info("Creating schedule for user: {}, type: {}", ownerId, dto.scheduleType());
         validateCreateDto(dto);
 
-        ledgerGrpcClient.checkAccounts(dto.fromAccountId(), dto.toAccountId(), ownerId);
+        ledgerGrpcClient.checkAccounts(dto.fromAccountId(), dto.toAccountId(), ownerId, dto.currency());
 
         ScheduledOperation operation = scheduleMapper.toEntity(dto, ownerId);
         ScheduledOperation saved = operationRepository.save(operation);
@@ -180,6 +180,9 @@ public class ScheduleServiceImpl implements ScheduleService {
         }
         if (dto.currency() == null || dto.currency().isBlank()) {
             throw new ScheduleValidationException("Currency is required");
+        }
+        if (dto.fromAccountId().equals(dto.toAccountId())) {
+            throw new ScheduleValidationException("Cannot transfer to the same account");
         }
         ScheduleType type;
         try {

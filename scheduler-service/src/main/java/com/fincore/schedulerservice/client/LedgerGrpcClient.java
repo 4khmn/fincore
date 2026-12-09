@@ -26,7 +26,7 @@ public class LedgerGrpcClient {
     private long deadlineMs;
 
 
-    public void checkAccounts(UUID fromAccountId, UUID toAccountId, UUID ownerUserId) {
+    public void checkAccounts(UUID fromAccountId, UUID toAccountId, UUID ownerUserId, String currency) {
         CheckAccountsRequest request = CheckAccountsRequest.newBuilder()
                 .setFromAccountId(fromAccountId.toString())
                 .setToAccountId(toAccountId.toString())
@@ -50,6 +50,12 @@ public class LedgerGrpcClient {
         }
         if (!from.getCurrency().equals(to.getCurrency())) {
             throw new LedgerClientException("Accounts have different currencies");
+        }
+        if (!from.getCurrency().equals(currency)) {
+            throw new LedgerClientException("Currency mismatch: account currency is " + from.getCurrency() + ", requested " + currency);
+        }
+        if (!to.getCurrency().equals(currency)) {
+            throw new LedgerClientException("Currency mismatch: account currency is " + to.getCurrency() + ", requested " + currency);
         }
 
         log.info("Accounts verified via gRPC: from={}, to={}, currency={}", fromAccountId, toAccountId, from.getCurrency());
