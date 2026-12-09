@@ -1,24 +1,38 @@
 package com.fincore.schedulerservice.service.impl;
 
+import com.fincore.schedulerservice.client.LedgerGrpcClient;
 import com.fincore.schedulerservice.dto.*;
 import com.fincore.schedulerservice.entity.ScheduledOperation;
 import com.fincore.schedulerservice.entity.enums.ScheduleStatus;
 import com.fincore.schedulerservice.entity.enums.ScheduleType;
 import com.fincore.schedulerservice.exception.ScheduleValidationException;
+import com.fincore.schedulerservice.exception.SchedulerException;
 import com.fincore.schedulerservice.mapper.ExecutionMapper;
 import com.fincore.schedulerservice.mapper.ScheduleMapper;
+import com.fincore.schedulerservice.quartz.ScheduledTransferJob;
 import com.fincore.schedulerservice.repository.ScheduledExecutionRepository;
 import com.fincore.schedulerservice.repository.ScheduledOperationRepository;
 import com.fincore.schedulerservice.service.ScheduleService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.quartz.CronScheduleBuilder;
+import org.quartz.JobBuilder;
+import org.quartz.JobDetail;
+import org.quartz.JobKey;
+import org.quartz.Scheduler;
+import org.quartz.SimpleScheduleBuilder;
+import org.quartz.Trigger;
+import org.quartz.TriggerBuilder;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.Date;
+import java.util.TimeZone;
 import java.util.UUID;
 
 @Slf4j
@@ -30,6 +44,8 @@ public class ScheduleServiceImpl implements ScheduleService {
     private final ScheduledExecutionRepository executionRepository;
     private final ScheduleMapper scheduleMapper;
     private final ExecutionMapper executionMapper;
+    private final Scheduler quartzScheduler;
+    private final LedgerGrpcClient ledgerGrpcClient;
 
     @Override
     @Transactional
@@ -37,10 +53,48 @@ public class ScheduleServiceImpl implements ScheduleService {
         log.info("Creating schedule for user: {}, type: {}", ownerId, dto.scheduleType());
         validateCreateDto(dto);
 
+        ledgerGrpcClient.checkAccounts(dto.fromAccountId(), dto.toAccountId(), ownerId);
+
         ScheduledOperation operation = scheduleMapper.toEntity(dto, ownerId);
         ScheduledOperation saved = operationRepository.save(operation);
+
+        scheduleQuartzJob(saved);
+
         log.info("Schedule successfully created with id: {}", saved.getId());
         return scheduleMapper.toShortDto(saved);
+    }
+
+    private void scheduleQuartzJob(ScheduledOperation operation) {
+        try {
+            JobDetail jobDetail = JobBuilder.newJob(ScheduledTransferJob.class)
+                    .withIdentity("job_" + operation.getId(), "transfer_group")
+                    .usingJobData("scheduleId", operation.getId().toString())
+                    .storeDurably()
+                    .build();
+
+            Trigger trigger;
+            if (operation.getScheduleType() == ScheduleType.ONCE) {
+                Date executeAtDate = Date.from(operation.getExecuteAt().toInstant());
+                trigger = TriggerBuilder.newTrigger()
+                        .withIdentity("trigger_" + operation.getId(), "transfer_group")
+                        .startAt(executeAtDate)
+                        .withSchedule(SimpleScheduleBuilder.simpleSchedule().withMisfireHandlingInstructionFireNow())
+                        .build();
+            } else {
+                trigger = TriggerBuilder.newTrigger()
+                        .withIdentity("trigger_" + operation.getId(), "transfer_group")
+                        .withSchedule(CronScheduleBuilder.cronSchedule(operation.getCronExpression())
+                                .inTimeZone(TimeZone.getTimeZone(operation.getTimeZone()))
+                                .withMisfireHandlingInstructionFireAndProceed())
+                        .build();
+            }
+
+            quartzScheduler.scheduleJob(jobDetail, trigger);
+            log.info("Quartz job and trigger scheduled successfully for operation ID: {}", operation.getId());
+        } catch (org.quartz.SchedulerException e) {
+            log.error("Failed to schedule Quartz job for operation ID: {}", operation.getId(), e);
+            throw new SchedulerException("Failed to schedule transfer", e);
+        }
     }
 
     @Override
@@ -94,6 +148,14 @@ public class ScheduleServiceImpl implements ScheduleService {
         operation.setStatus(ScheduleStatus.CANCELLED);
         operation.setNextExecutionAt(null);
         operationRepository.save(operation);
+
+        try {
+            quartzScheduler.deleteJob(new JobKey("job_" + scheduleId, "transfer_group"));
+            log.info("Quartz job deleted for cancelled schedule: {}", scheduleId);
+        } catch (org.quartz.SchedulerException e) {
+            log.error("Failed to delete Quartz job for schedule: {}", scheduleId, e);
+        }
+
         log.info("Schedule: {} was successfully cancelled", scheduleId);
     }
 
@@ -116,17 +178,30 @@ public class ScheduleServiceImpl implements ScheduleService {
         if (dto.amount().compareTo(BigDecimal.ZERO) <= 0) {
             throw new ScheduleValidationException("Amount must be greater than zero");
         }
+        if (dto.currency() == null || dto.currency().isBlank()) {
+            throw new ScheduleValidationException("Currency is required");
+        }
         ScheduleType type;
         try {
             type = ScheduleType.valueOf(dto.scheduleType());
         } catch (IllegalArgumentException e) {
             throw new ScheduleValidationException("Invalid schedule type: " + dto.scheduleType());
         }
-        if (type == ScheduleType.ONCE && dto.executeAt() == null) {
-            throw new ScheduleValidationException("ExecuteAt is required for ONCE schedule");
+        if (type == ScheduleType.ONCE) {
+            if (dto.executeAt() == null) {
+                throw new ScheduleValidationException("ExecuteAt is required for ONCE schedule");
+            }
+            if (!dto.executeAt().isAfter(OffsetDateTime.now())) {
+                throw new ScheduleValidationException("ExecuteAt must be in the future");
+            }
         }
-        if (type == ScheduleType.RECURRING && dto.cronExpression() == null) {
-            throw new ScheduleValidationException("CronExpression is required for RECURRING schedule");
+        if (type == ScheduleType.RECURRING) {
+            if (dto.cronExpression() == null || dto.cronExpression().isBlank()) {
+                throw new ScheduleValidationException("CronExpression is required for RECURRING schedule");
+            }
+            if (dto.timeZone() == null || dto.timeZone().isBlank()) {
+                throw new ScheduleValidationException("TimeZone is required for RECURRING schedule");
+            }
         }
     }
 }

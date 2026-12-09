@@ -3,3 +3,5 @@ databaseChangeLog:
       file: db/changelog/sql/001-init.sql
   - include:
       file: db/changelog/sql/002-add-operations.sql
+  - include:
+      file: db/changelog/sql/003-add-scheduled-transfer-executions.sql

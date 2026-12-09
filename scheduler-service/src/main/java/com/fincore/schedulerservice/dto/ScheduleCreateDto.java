@@ -11,6 +11,7 @@ public record ScheduleCreateDto(
         @NotNull UUID toAccountId,
         @NotNull @DecimalMin(value = "0.01", inclusive = true) BigDecimal amount,
         @NotNull String scheduleType,
+        @NotNull String currency,
         OffsetDateTime executeAt,
         String cronExpression,
         String timeZone
