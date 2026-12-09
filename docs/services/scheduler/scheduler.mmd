@@ -14,18 +14,58 @@ erDiagram
         BIGINT amount_minor
         VARCHAR currency
         VARCHAR schedule_type
-        VARCHAR cron_expression
         TIMESTAMP execute_at
+        VARCHAR cron_expression
         VARCHAR time_zone
         VARCHAR status
+        TIMESTAMP next_execution_at
         TIMESTAMP created_at
+        TIMESTAMP updated_at
     }
 
     SCHEDULED_EXECUTIONS {
         UUID id PK
         UUID scheduled_operation_id FK
+        VARCHAR execution_key UK
         UUID transfer_id
         VARCHAR status
         TIMESTAMP scheduled_for
         TIMESTAMP executed_at
+        TIMESTAMP created_at
+    }
+
+    OUTBOX_EVENTS {
+        UUID id PK
+        UUID aggregate_id
+        VARCHAR event_type
+        JSON payload
+        TIMESTAMP created_at
+        TIMESTAMP published_at
+    }
+
+    QRTZ_JOB_DETAILS {
+        VARCHAR sched_name
+        VARCHAR job_name
+        VARCHAR job_group
+    }
+
+    QRTZ_TRIGGERS {
+        VARCHAR sched_name
+        VARCHAR trigger_name
+        VARCHAR trigger_group
+    }
+
+    QRTZ_LOCKS {
+        VARCHAR sched_name
+        VARCHAR lock_name
+    }
+
+    QRTZ_FIRED_TRIGGERS {
+        VARCHAR sched_name
+        VARCHAR entry_id
+    }
+
+    QRTZ_SCHEDULER_STATE {
+        VARCHAR sched_name
+        VARCHAR instance_name
     }

@@ -27,7 +27,7 @@
 | id | UUID | PK | Идентификатор записи операции |
 | sender_account_id | UUID | NULL | Счёт отправителя (null при пополнении) |
 | receiver_account_id | UUID | NULL | Счёт получателя |
-| operation_type | VARCHAR(30) | NOT NULL | TRANSFER или TOP_UP |
+| operation_type | VARCHAR(30) | NOT NULL | `TRANSFER` или `TOP_UP` |
 | status | VARCHAR(20) | NOT NULL | Статус операции |
 | amount_minor | BIGINT | NOT NULL | Сумма в минимальных единицах |
 | currency | VARCHAR(3) | NOT NULL | Валюта |
@@ -58,3 +58,28 @@
 | status | VARCHAR(20) | NOT NULL | Статус |
 | reason | VARCHAR(500) | NULL | Причина |
 | changed_at | TIMESTAMPTZ | NOT NULL | Дата изменения |
+
+## 5. SCHEDULED_TRANSFER_EXECUTIONS
+
+Хранит информацию о выполнениях запланированных переводов от Scheduler Service.
+
+| Поле | Тип | Ограничения | Описание |
+|---|---|---|---|
+| execution_key | VARCHAR(255) | PK | Ключ выполнения (`scheduleId:epochMillis`) |
+| transfer_id | UUID | NULL, FK | Связанный перевод в `transfers` |
+| status | VARCHAR(20) | NOT NULL | Статус выполнения (`PROCESSING`, `COMPLETED`, `FAILED`) |
+| created_at | TIMESTAMPTZ | NOT NULL | Дата создания |
+| updated_at | TIMESTAMPTZ | NOT NULL | Дата обновления |
+
+Примечания:
+* `execution_key` — детерминированный ключ идемпотентности, формируемый Scheduler Service.
+* Позволяет Transfer Service не Performing повторный перевод при повторной доставке команды из Kafka.
+* Связь с `TRANSFERS` через `transfer_id`.
+
+## Связи
+
+* `TRANSFERS` 1:N `TRANSFER_STATUS_HISTORY`.
+* `TRANSFERS` 1:1 `IDEMPOTENCY_RECORDS`.
+* `SCHEDULED_TRANSFER_EXECUTIONS` 1:1 `TRANSFERS` (через `transfer_id`).
+
+---
