@@ -1,6 +1,5 @@
 package com.fincore.transferservice.integration;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fincore.transferservice.dto.TopUpEventDto;
 import com.fincore.transferservice.entity.Operation;
 import com.fincore.transferservice.repository.OperationRepository;
@@ -23,13 +22,10 @@ import static org.awaitility.Awaitility.await;
 class TransferServiceIntegrationTest extends BaseIT {
 
     @Autowired
-    private KafkaTemplate<String, String> kafkaTemplate;
+    private KafkaTemplate<String, Object> kafkaTemplate;
 
     @Autowired
     private OperationRepository operationRepository;
-
-    @Autowired
-    private ObjectMapper objectMapper;
 
     @Test
     void testKafkaTopUpConsumerIntegration() throws Exception {
@@ -45,9 +41,7 @@ class TransferServiceIntegrationTest extends BaseIT {
                 LocalDateTime.now()
         );
 
-        String messageJson = objectMapper.writeValueAsString(eventDto);
-
-        kafkaTemplate.send("top-up-events", messageJson).get(5, TimeUnit.SECONDS);
+        kafkaTemplate.send("top-up-events", eventDto).get(5, TimeUnit.SECONDS);
 
         await().atMost(15, TimeUnit.SECONDS).untilAsserted(() -> {
             Optional<Operation> operationOpt = operationRepository.findByReferenceId(transactionId);
