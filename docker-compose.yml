@@ -17,10 +17,108 @@ services:
       - zookeeper
     ports:
       - "9092:9092"
+      - "29092:29092"
     environment:
       KAFKA_BROKER_ID: 1
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres
+    ports:
+      - "5433:5432"
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: identity_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-sql:/docker-entrypoint-initdb.d
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    container_name: api-gateway
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+      - api-gateway/.env
+    depends_on:
+      - identity-service
+      - ledger-service
+      - transfer-service
+      - scheduler-service
+    restart: unless-stopped
+
+  identity-service:
+    build:
+      context: .
+      dockerfile: identity-service/Dockerfile
+    container_name: identity-service
+    ports:
+      - "8081:8081"
+    env_file:
+      - .env
+      - identity-service/.env
+    depends_on:
+      - postgres
+      - kafka
+    restart: unless-stopped
+
+  ledger-service:
+    build:
+      context: .
+      dockerfile: ledger-service/Dockerfile
+    container_name: ledger-service
+    ports:
+      - "8082:8082"
+      - "9090:9090"
+    env_file:
+      - .env
+      - ledger-service/.env
+    depends_on:
+      - postgres
+      - kafka
+    restart: unless-stopped
+
+  transfer-service:
+    build:
+      context: .
+      dockerfile: transfer-service/Dockerfile
+    container_name: transfer-service
+    ports:
+      - "8083:8083"
+    env_file:
+      - .env
+      - transfer-service/.env
+    depends_on:
+      - postgres
+      - kafka
+      - ledger-service
+    restart: unless-stopped
+
+  scheduler-service:
+    build:
+      context: .
+      dockerfile: scheduler-service/Dockerfile
+    container_name: scheduler-service
+    ports:
+      - "8084:8084"
+    env_file:
+      - .env
+      - scheduler-service/.env
+    depends_on:
+      - postgres
+      - kafka
+      - ledger-service
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
