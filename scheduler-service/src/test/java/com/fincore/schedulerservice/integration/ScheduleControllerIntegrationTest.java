@@ -132,7 +132,7 @@ class ScheduleControllerIntegrationTest extends BaseIT {
         ScheduleCreateDto dto = new ScheduleCreateDto(
                 FROM_ACCOUNT_ID, TO_ACCOUNT_ID, BigDecimal.valueOf(100.00),
                 ScheduleType.ONCE.name(), "RUB",
-                OffsetDateTime.parse("2026-12-14T12:00:00+03:00"), null, null
+                OffsetDateTime.now().plusHours(1), null, null
         );
 
         long countBefore = operationRepository.count();
@@ -190,7 +190,7 @@ class ScheduleControllerIntegrationTest extends BaseIT {
         ScheduleCreateDto dto = new ScheduleCreateDto(
                 FROM_ACCOUNT_ID, FROM_ACCOUNT_ID, BigDecimal.valueOf(100.00),
                 ScheduleType.ONCE.name(), "RUB",
-                OffsetDateTime.parse("2026-12-14T12:00:00+03:00"), null, null
+                OffsetDateTime.now().plusHours(1), null, null
         );
 
         long countBefore = operationRepository.count();
@@ -212,7 +212,7 @@ class ScheduleControllerIntegrationTest extends BaseIT {
         ScheduleCreateDto dto = new ScheduleCreateDto(
                 FROM_ACCOUNT_ID, TO_ACCOUNT_ID, BigDecimal.ZERO,
                 ScheduleType.ONCE.name(), "RUB",
-                OffsetDateTime.parse("2026-12-14T12:00:00+03:00"), null, null
+                OffsetDateTime.now().plusHours(1), null, null
         );
 
         long countBefore = operationRepository.count();
@@ -234,7 +234,7 @@ class ScheduleControllerIntegrationTest extends BaseIT {
         ScheduleCreateDto dto = new ScheduleCreateDto(
                 FROM_ACCOUNT_ID, TO_ACCOUNT_ID, BigDecimal.valueOf(100.00),
                 ScheduleType.ONCE.name(), "RUB",
-                OffsetDateTime.parse("2026-12-14T12:00:00+03:00"), null, null
+                OffsetDateTime.now().plusHours(1), null, null
         );
 
         long countBefore = operationRepository.count();
