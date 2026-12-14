@@ -42,7 +42,10 @@ build/
 .aider.conf.yml
 
 .env
+/api-gateway/.env
 /identity-service/.env
 /ledger-service/.env
+/transfer-service/.env
+/scheduler-service/.env
 
 old.config
