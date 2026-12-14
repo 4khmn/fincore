@@ -3,7 +3,6 @@ package com.fincore.schedulerservice.integration;
 import com.fincore.schedulerservice.client.LedgerGrpcClient;
 import com.fincore.schedulerservice.dto.ScheduleCreateDto;
 import com.fincore.schedulerservice.entity.ScheduledOperation;
-import com.fincore.schedulerservice.entity.enums.ScheduleStatus;
 import com.fincore.schedulerservice.entity.enums.ScheduleType;
 import com.fincore.schedulerservice.repository.ScheduledOperationRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -11,10 +10,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -57,7 +55,7 @@ class ScheduleControllerIntegrationTest extends BaseIT {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    @MockBean
+    @MockitoBean
     private LedgerGrpcClient ledgerGrpcClient;
 
     // ==================== GET /api/v1/schedules/{id} ====================

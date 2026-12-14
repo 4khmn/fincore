@@ -4,15 +4,15 @@ import com.fincore.ledgerservice.exchange.client.ExchangeRateClient;
 import com.fincore.ledgerservice.exchange.service.ExchangeRateWriter;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @SpringBootTest
 class LedgerServiceApplicationTests {
 
-    @MockBean
+    @MockitoBean
     private ExchangeRateClient exchangeRateClient;
 
-    @MockBean
+    @MockitoBean
     private ExchangeRateWriter exchangeRateWriter;
 
     @Test
