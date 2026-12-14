@@ -31,35 +31,6 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
 
-    services:
-      postgres:
-        image: postgres:15-alpine
-        env:
-          POSTGRES_USER: fincore
-          POSTGRES_PASSWORD: fincore
-          POSTGRES_DB: fincore
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U fincore -d fincore"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-      kafka:
-        image: bitnami/kafka:3.6
-        env:
-          KAFKA_CFG_NODE_ID: 0
-          KAFKA_CFG_PROCESS_ROLES: controller,broker
-          KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-          KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
-          KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 0@kafka:9093
-          KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
-          ALLOW_PLAINTEXT_LISTENER: "yes"
-          KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
-        ports:
-          - 9092:9092
-
     steps:
       - name: Checkout кода
         uses: actions/checkout@v4
@@ -71,14 +42,7 @@ jobs:
           distribution: 'temurin'
           cache: 'maven'
 
-      - name: Проверка Docker
-        run: docker info
-
       - name: Прогон тестов
         env:
           TESTCONTAINERS_RYUK_DISABLED: true
-          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/fincore
-          SPRING_DATASOURCE_USERNAME: fincore
-          SPRING_DATASOURCE_PASSWORD: fincore
-          SPRING_KAFKA_BOOTSTRAP_SERVERS: localhost:9092
         run: mvn test -B
