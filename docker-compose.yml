@@ -71,6 +71,8 @@ services:
       - postgres
       - kafka
     restart: unless-stopped
+    volumes:
+      - avatar_uploads:/app/uploads/avatars
 
   ledger-service:
     build:
@@ -122,3 +124,4 @@ services:
 
 volumes:
   postgres_data:
+  avatar_uploads:

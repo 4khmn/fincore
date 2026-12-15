@@ -10,10 +10,10 @@ import com.fincore.identityservice.entity.User;
 import com.fincore.identityservice.entity.enums.Role;
 import com.fincore.identityservice.exception.AlreadyExistsException;
 import com.fincore.identityservice.mapper.AuthenticationMapper;
-import com.fincore.identityservice.mapper.UserProfileMapper;
 import com.fincore.identityservice.repository.UserRepository;
 import com.fincore.identityservice.security.JwtService;
 import com.fincore.identityservice.security.UserPrincipal;
+import com.fincore.identityservice.service.impl.AuthenticationServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.*;
@@ -21,11 +21,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 

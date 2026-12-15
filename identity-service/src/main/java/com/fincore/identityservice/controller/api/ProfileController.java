@@ -9,8 +9,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.multipart.MultipartFile;
 
-@Tag(name = "Profile", description = "Управление аккаунтами: получение, обновление")
+@Tag(name = "Profile", description = "Управление аккаунтами: получение, обновление, аватар")
 public interface ProfileController {
 
     @Operation(
@@ -38,4 +39,21 @@ public interface ProfileController {
     @ApiResponse(responseCode = "404", description = "Профиль не найден")
     @ApiResponse(responseCode = "200")
     ResponseEntity<ProfileMinorResponseDto> getProfileByUsername(String username);
+
+    @Operation(
+            summary = "Загрузить аватар",
+            description = "Требуется авторизация. Загружает изображение аватара и сохраняет его локально.",
+            security = @SecurityRequirement(name = "JWT")
+    )
+    @ApiResponse(responseCode = "400", description = "Ошибка валидации файла")
+    @ApiResponse(responseCode = "200")
+    ResponseEntity<ProfileMajorResponseDto> uploadAvatar(UserPrincipal user, MultipartFile file);
+
+    @Operation(
+            summary = "Удалить аватар",
+            description = "Требуется авторизация. Удаляет аватар пользователя.",
+            security = @SecurityRequirement(name = "JWT")
+    )
+    @ApiResponse(responseCode = "204")
+    ResponseEntity<Void> deleteAvatar(UserPrincipal user);
 }

@@ -1,4 +1,4 @@
-package com.fincore.identityservice.service;
+package com.fincore.identityservice.service.impl;
 
 import com.fincore.identityservice.dto.auth.LoginRequestDto;
 import com.fincore.identityservice.dto.auth.LoginResponseDto;
@@ -11,6 +11,7 @@ import com.fincore.identityservice.mapper.AuthenticationMapper;
 import com.fincore.identityservice.repository.UserRepository;
 import com.fincore.identityservice.security.JwtService;
 import com.fincore.identityservice.security.UserPrincipal;
+import com.fincore.identityservice.service.AuthenticationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -22,7 +23,7 @@ import java.time.LocalDateTime;
 
 @Service
 @RequiredArgsConstructor
-public class AuthenticationServiceImpl implements  AuthenticationService {
+public class AuthenticationServiceImpl implements AuthenticationService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;

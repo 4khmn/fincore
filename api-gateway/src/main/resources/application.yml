@@ -14,7 +14,7 @@ spring:
             - id: identity-service
               uri: http://identity-service:8081
               predicates:
-                - Path=/api/v1/auth/**,/api/v1/profiles/**
+                - Path=/api/v1/auth/**,/api/v1/profiles/**,/api/v1/avatars/**
             - id: ledger-service
               uri: http://ledger-service:8082
               predicates:
