@@ -36,7 +36,7 @@ class AvatarServiceTest {
     void setUp() {
         properties = new AvatarProperties(
                 tempDir.toString(),
-                "http://localhost:8081",
+                "http://localhost:8080",
                 5_242_880L,
                 java.util.List.of("image/jpeg", "image/png", "image/webp")
         );
@@ -61,7 +61,7 @@ class AvatarServiceTest {
         String url = avatarService.saveAvatar(file, userId);
 
         assertNotNull(url);
-        assertTrue(url.startsWith("http://localhost:8081/api/v1/avatars/"));
+        assertTrue(url.startsWith("http://localhost:8080/api/v1/avatars/"));
         assertTrue(url.endsWith(".jpg"));
         assertTrue(Files.exists(Path.of(tempDir.toString(), url.substring(url.lastIndexOf('/') + 1))));
     }
@@ -105,7 +105,7 @@ class AvatarServiceTest {
         Path filePath = tempDir.resolve("test_avatar.jpg");
         Files.write(filePath, new byte[]{1, 2, 3});
 
-        String url = "http://localhost:8081/avatars/test_avatar.jpg";
+        String url = "http://localhost:8080/api/v1/avatars/test_avatar.jpg";
         avatarService.deleteAvatar(url);
 
         assertFalse(Files.exists(filePath));
@@ -119,7 +119,7 @@ class AvatarServiceTest {
 
     @Test
     void deleteAvatar_NonExistentFile_DoesNotThrow() {
-        assertDoesNotThrow(() -> avatarService.deleteAvatar("http://localhost:8081/avatars/nonexistent.jpg"));
+        assertDoesNotThrow(() -> avatarService.deleteAvatar("http://localhost:8080/api/v1/avatars/nonexistent.jpg"));
     }
 
     @Test
