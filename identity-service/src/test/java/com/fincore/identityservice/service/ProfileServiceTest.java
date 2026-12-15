@@ -16,16 +16,15 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.*;
-
 
 @ExtendWith(MockitoExtension.class)
 public class ProfileServiceTest {
@@ -38,6 +37,9 @@ public class ProfileServiceTest {
 
     @Mock
     private UserProfileMapper mapper;
+
+    @Mock
+    private AvatarService avatarService;
 
     @InjectMocks
     private ProfileServiceImpl profileService;
@@ -151,7 +153,6 @@ public class ProfileServiceTest {
                 "newLastName",
                 null,
                 null,
-                null,
                 null
         );
         given(userRepository.findByUsername(userPrincipal.getUsername())).willReturn(Optional.of(user));
@@ -179,7 +180,6 @@ public class ProfileServiceTest {
                 "newLastName",
                 null,
                 null,
-                null,
                 null
         );
 
@@ -192,5 +192,127 @@ public class ProfileServiceTest {
         verify(userRepository).findByUsername(userPrincipal.getUsername());
         verifyNoInteractions(mapper);
         verify(userRepository, never()).save(user);
+    }
+
+    @Test
+    void uploadAvatar_Success() {
+        User user = new User();
+        user.setUsername("test");
+        user.setRole(Role.USER);
+        user.setProfile(new Profile());
+        UserPrincipal userPrincipal = UserPrincipal.create(user);
+        MultipartFile file = mock(MultipartFile.class);
+
+        ProfileMajorResponseDto expected = new ProfileMajorResponseDto(
+                "test",
+                "firstName",
+                "lastName",
+                "bio",
+                "email",
+                "phoneNumber",
+                "http://localhost:8081/avatars/test_avatar.jpg",
+                Role.USER,
+                LocalDateTime.now()
+        );
+
+        given(userRepository.findByUsername(userPrincipal.getUsername())).willReturn(Optional.of(user));
+        given(avatarService.saveAvatar(file, user.getId())).willReturn("http://localhost:8081/avatars/test_avatar.jpg");
+        given(mapper.toMajorProfileDto(user)).willReturn(expected);
+
+        ProfileMajorResponseDto actual = profileService.uploadAvatar(userPrincipal, file);
+
+        assertNotNull(actual);
+        assertEquals(expected, actual);
+        verify(userRepository).findByUsername(userPrincipal.getUsername());
+        verify(avatarService).saveAvatar(file, user.getId());
+        verify(userRepository).save(user);
+        verify(mapper).toMajorProfileDto(user);
+    }
+
+    @Test
+    void uploadAvatar_DeletesOldAvatar_WhenExists() {
+        User user = new User();
+        user.setUsername("test");
+        user.setRole(Role.USER);
+        Profile profile = new Profile();
+        profile.setAvatarUrl("http://localhost:8081/avatars/old_avatar.jpg");
+        user.setProfile(profile);
+        UserPrincipal userPrincipal = UserPrincipal.create(user);
+        MultipartFile file = mock(MultipartFile.class);
+
+        given(userRepository.findByUsername(userPrincipal.getUsername())).willReturn(Optional.of(user));
+        given(avatarService.saveAvatar(file, user.getId())).willReturn("http://localhost:8081/avatars/new_avatar.jpg");
+        given(mapper.toMajorProfileDto(user)).willReturn(new ProfileMajorResponseDto(
+                "test", "firstName", "lastName", "bio", "email", "phoneNumber",
+                "http://localhost:8081/avatars/new_avatar.jpg", Role.USER, LocalDateTime.now()
+        ));
+
+        profileService.uploadAvatar(userPrincipal, file);
+
+        verify(avatarService).deleteAvatar("http://localhost:8081/avatars/old_avatar.jpg");
+        verify(avatarService).saveAvatar(file, user.getId());
+    }
+
+    @Test
+    void uploadAvatar_Return404_WhenUserNotFound() {
+        UserPrincipal userPrincipal = UserPrincipal.create(new User());
+        MultipartFile file = mock(MultipartFile.class);
+
+        given(userRepository.findByUsername(userPrincipal.getUsername())).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> profileService.uploadAvatar(userPrincipal, file))
+                .isInstanceOf(EntityNotFoundException.class)
+                .hasMessage("User with username " + userPrincipal.getUsername() + " not found");
+
+        verify(userRepository).findByUsername(userPrincipal.getUsername());
+        verifyNoInteractions(avatarService);
+    }
+
+    @Test
+    void deleteAvatar_Success() {
+        User user = new User();
+        user.setUsername("test");
+        user.setRole(Role.USER);
+        Profile profile = new Profile();
+        profile.setAvatarUrl("http://localhost:8081/avatars/test_avatar.jpg");
+        user.setProfile(profile);
+        UserPrincipal userPrincipal = UserPrincipal.create(user);
+
+        given(userRepository.findByUsername(userPrincipal.getUsername())).willReturn(Optional.of(user));
+
+        profileService.deleteAvatar(userPrincipal);
+
+        verify(avatarService).deleteAvatar("http://localhost:8081/avatars/test_avatar.jpg");
+        verify(userRepository).save(user);
+        assertNull(user.getProfile().getAvatarUrl());
+    }
+
+    @Test
+    void deleteAvatar_NoAvatar_DoesNothing() {
+        User user = new User();
+        user.setUsername("test");
+        user.setRole(Role.USER);
+        user.setProfile(new Profile());
+        UserPrincipal userPrincipal = UserPrincipal.create(user);
+
+        given(userRepository.findByUsername(userPrincipal.getUsername())).willReturn(Optional.of(user));
+
+        profileService.deleteAvatar(userPrincipal);
+
+        verifyNoInteractions(avatarService);
+        verify(userRepository, never()).save(user);
+    }
+
+    @Test
+    void deleteAvatar_Return404_WhenUserNotFound() {
+        UserPrincipal userPrincipal = UserPrincipal.create(new User());
+        given(userRepository.findByUsername(userPrincipal.getUsername())).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> profileService.deleteAvatar(userPrincipal))
+                .isInstanceOf(EntityNotFoundException.class)
+                .hasMessage("User with username " + userPrincipal.getUsername() + " not found");
+
+        verify(userRepository).findByUsername(userPrincipal.getUsername());
+        verifyNoInteractions(avatarService);
     }
 }
