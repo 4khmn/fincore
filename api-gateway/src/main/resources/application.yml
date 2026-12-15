@@ -27,3 +27,8 @@ spring:
               uri: http://scheduler-service:8084
               predicates:
                 - Path=/api/v1/schedules/**
+
+ratelimit:
+  enabled: ${RATELIMIT_ENABLED}
+  capacity: ${RATELIMIT_CAPACITY}
+  key-resolver: ${RATELIMIT_KEY_RESOLVER}
