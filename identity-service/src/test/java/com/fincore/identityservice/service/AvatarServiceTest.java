@@ -2,6 +2,8 @@ package com.fincore.identityservice.service;
 
 import com.fincore.identityservice.config.AvatarProperties;
 import com.fincore.identityservice.exception.AvatarStorageException;
+import com.fincore.identityservice.exception.ResourceNotFoundException;
+import com.fincore.identityservice.service.impl.AvatarServiceImpl;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,7 +61,7 @@ class AvatarServiceTest {
         String url = avatarService.saveAvatar(file, userId);
 
         assertNotNull(url);
-        assertTrue(url.startsWith("http://localhost:8081/avatars/"));
+        assertTrue(url.startsWith("http://localhost:8081/api/v1/avatars/"));
         assertTrue(url.endsWith(".jpg"));
         assertTrue(Files.exists(Path.of(tempDir.toString(), url.substring(url.lastIndexOf('/') + 1))));
     }
@@ -140,10 +142,9 @@ class AvatarServiceTest {
 
     @Test
     void getAvatar_NonExistentFile_Returns404() {
-        ResponseEntity<Resource> response = avatarService.getAvatar("nonexistent.jpg");
-
-        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
-        assertNull(response.getBody());
+        assertThrows(ResourceNotFoundException.class,
+                () -> avatarService.getAvatar("nonexistent.jpg")
+        );
     }
 
     private MultipartFile createMockFile(String filename, String contentType, byte[] content) {

@@ -1,4 +1,4 @@
-package com.fincore.identityservice.service;
+package com.fincore.identityservice.service.impl;
 
 import com.fincore.identityservice.dto.profile.ProfileMajorResponseDto;
 import com.fincore.identityservice.dto.profile.ProfileMinorResponseDto;
@@ -10,6 +10,8 @@ import com.fincore.identityservice.mapper.UserProfileMapper;
 import com.fincore.identityservice.repository.ProfileRepository;
 import com.fincore.identityservice.repository.UserRepository;
 import com.fincore.identityservice.security.UserPrincipal;
+import com.fincore.identityservice.service.AvatarService;
+import com.fincore.identityservice.service.ProfileService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

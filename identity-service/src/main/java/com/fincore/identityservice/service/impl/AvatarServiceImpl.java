@@ -1,7 +1,9 @@
-package com.fincore.identityservice.service;
+package com.fincore.identityservice.service.impl;
 
 import com.fincore.identityservice.config.AvatarProperties;
 import com.fincore.identityservice.exception.AvatarStorageException;
+import com.fincore.identityservice.exception.ResourceNotFoundException;
+import com.fincore.identityservice.service.AvatarService;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -54,7 +56,7 @@ public class AvatarServiceImpl implements AvatarService {
             throw new AvatarStorageException("Failed to save avatar file", e);
         }
 
-        return properties.getBaseUrl() + "/avatars/" + filename;
+        return properties.getBaseUrl() + "/api/v1/avatars/" + filename;
     }
 
     @Override
@@ -79,12 +81,12 @@ public class AvatarServiceImpl implements AvatarService {
     @Override
     public ResponseEntity<Resource> getAvatar(String filename) {
         if (properties.getUploadDir() == null) {
-            return ResponseEntity.notFound().build();
+            throw new AvatarStorageException("Cannot get this resource for now");
         }
 
         Path filePath = Paths.get(properties.getUploadDir(), filename);
         if (!Files.exists(filePath)) {
-            return ResponseEntity.notFound().build();
+            throw new ResourceNotFoundException("Avatar file" + filename + " not found");
         }
 
         Resource resource = new FileSystemResource(filePath.toFile());

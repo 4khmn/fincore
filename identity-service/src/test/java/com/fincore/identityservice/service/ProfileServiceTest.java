@@ -10,6 +10,7 @@ import com.fincore.identityservice.mapper.UserProfileMapper;
 import com.fincore.identityservice.repository.ProfileRepository;
 import com.fincore.identityservice.repository.UserRepository;
 import com.fincore.identityservice.security.UserPrincipal;
+import com.fincore.identityservice.service.impl.ProfileServiceImpl;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
