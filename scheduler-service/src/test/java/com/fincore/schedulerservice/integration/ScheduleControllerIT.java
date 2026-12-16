@@ -4,6 +4,7 @@ import com.fincore.schedulerservice.client.LedgerGrpcClient;
 import com.fincore.schedulerservice.dto.ScheduleCreateDto;
 import com.fincore.schedulerservice.entity.ScheduledOperation;
 import com.fincore.schedulerservice.entity.enums.ScheduleType;
+import com.fincore.schedulerservice.exception.LedgerClientException;
 import com.fincore.schedulerservice.repository.ScheduledOperationRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -35,7 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @Testcontainers
-class ScheduleControllerIntegrationTest extends BaseIT {
+class ScheduleControllerIT extends BaseIT {
 
     private static final UUID OWNER_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private static final UUID SCHEDULE_ID_ONCE = UUID.fromString("11111111-1111-1111-1111-111111111111");
@@ -226,8 +227,8 @@ class ScheduleControllerIntegrationTest extends BaseIT {
     }
 
     @Test
-    void createSchedule_LedgerClientThrowsDifferentCurrencies_Returns500AndNothingSaved() throws Exception {
-        doThrowNewRuntimeException("Accounts have different currencies");
+    void createSchedule_LedgerClientThrowsDifferentCurrencies_Returns400AndNothingSaved() throws Exception {
+        doThrowLedgerClientException("Accounts have different currencies");
 
         ScheduleCreateDto dto = new ScheduleCreateDto(
                 FROM_ACCOUNT_ID, TO_ACCOUNT_ID, BigDecimal.valueOf(100.00),
@@ -241,13 +242,13 @@ class ScheduleControllerIntegrationTest extends BaseIT {
                         .with(jwt().jwt(token -> token.subject(OWNER_ID.toString())))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(dto)))
-                .andExpect(status().isInternalServerError());
+                .andExpect(status().isBadRequest());
 
         assertThat(operationRepository.count()).isEqualTo(countBefore);
     }
 
-    private void doThrowNewRuntimeException(String message) {
-        org.mockito.Mockito.doThrow(new RuntimeException(message))
+    private void doThrowLedgerClientException(String message) {
+        org.mockito.Mockito.doThrow(new LedgerClientException(message))
                 .when(ledgerGrpcClient).checkAccounts(any(), any(), any(), any());
     }
 }

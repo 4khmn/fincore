@@ -67,10 +67,10 @@ CREATE TABLE transfer_status_history (
 
      CONSTRAINT chk_history_status
          CHECK (status IN (
-                           'PENDING',
-                           'PROCESSING',
-                           'COMPLETED',
-                           'FAILED',
-                           'CANCELLED'
+               'PENDING',
+               'PROCESSING',
+               'COMPLETED',
+               'FAILED',
+               'CANCELLED'
              ))
 );

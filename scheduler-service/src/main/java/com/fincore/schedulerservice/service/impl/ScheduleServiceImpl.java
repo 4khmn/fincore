@@ -92,7 +92,7 @@ public class ScheduleServiceImpl implements ScheduleService {
             quartzScheduler.scheduleJob(jobDetail, trigger);
             log.info("Quartz job and trigger scheduled successfully for operation ID: {}", operation.getId());
         } catch (org.quartz.SchedulerException e) {
-            log.error("Failed to schedule Quartz job for operation ID: {}", operation.getId(), e);
+            log.error("Failed to schedule Quartz job for operation ID: {}", operation.getId());
             throw new SchedulerException("Failed to schedule transfer", e);
         }
     }
@@ -153,7 +153,7 @@ public class ScheduleServiceImpl implements ScheduleService {
             quartzScheduler.deleteJob(new JobKey("job_" + scheduleId, "transfer_group"));
             log.info("Quartz job deleted for cancelled schedule: {}", scheduleId);
         } catch (org.quartz.SchedulerException e) {
-            log.error("Failed to delete Quartz job for schedule: {}", scheduleId, e);
+            log.error("Failed to delete Quartz job for schedule: {}", scheduleId);
         }
 
         log.info("Schedule: {} was successfully cancelled", scheduleId);
