@@ -24,4 +24,4 @@ jobs:
           cache: 'maven'
 
       - name: Build and test
-        run: mvn clean verify -B
+        run: mvn -T 2C clean verify -B
