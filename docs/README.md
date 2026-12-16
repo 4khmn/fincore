@@ -43,12 +43,13 @@ Spring Boot-приложений.
 
 Основные сервисы:
 
+- Api Gateway
 - Identity Service
 - Ledger Service
 - Transfer Service
 - Scheduler Service
 
-В дальнейшем планируется Notification Service и API Gateway.
+В дальнейшем планируется Notification Service.
 
 ## Технологический стек
 
