@@ -22,4 +22,4 @@ jobs:
           cache: 'maven'
 
       - name: Run integration tests
-        run: mvn clean verify -Pintegration -B
+        run: mvn -T 2C clean verify -Pintegration -B
