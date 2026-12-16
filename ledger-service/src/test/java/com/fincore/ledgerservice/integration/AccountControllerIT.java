@@ -3,11 +3,8 @@ package com.fincore.ledgerservice.integration;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fincore.ledgerservice.dto.AccountCreateDto;
 import com.fincore.ledgerservice.entity.enums.Currency;
-import com.fincore.ledgerservice.exchange.client.ExchangeRateClient;
-import com.fincore.ledgerservice.exchange.dto.SourceExchangeRatesResponse;
 import com.fincore.ledgerservice.exchange.service.ExchangeRateScheduler;
-import com.fincore.ledgerservice.service.OutboxScheduler;
-import org.junit.jupiter.api.BeforeEach;
+import com.fincore.ledgerservice.exchange.service.ExchangeRateService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -17,13 +14,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
 import java.util.UUID;
 
-import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -35,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AccountControllerIT extends BaseIT {
 
     @MockitoBean
-    private ExchangeRateClient exchangeRateClient;
+    private ExchangeRateService exchangeRateService;
 
     @MockitoBean
     private ExchangeRateScheduler exchangeRateScheduler;
@@ -45,16 +39,6 @@ class AccountControllerIT extends BaseIT {
 
     @Autowired
     private ObjectMapper objectMapper;
-
-    @BeforeEach
-    void setUp() {
-        SourceExchangeRatesResponse response = new SourceExchangeRatesResponse(
-                System.currentTimeMillis() / 1000,
-                "USD",
-                Map.of("RUB", new BigDecimal("90.00"), "EUR", new BigDecimal("0.92"))
-        );
-        when(exchangeRateClient.getLatestRates("USD")).thenReturn(response);
-    }
 
     @Test
     @Sql("/sql/account/init_accounts.sql")
