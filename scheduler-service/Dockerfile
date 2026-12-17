@@ -22,5 +22,5 @@ RUN mvn -B -f scheduler-service/pom.xml package -DskipTests spring-boot:repackag
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /build/scheduler-service/target/*.jar app.jar
-EXPOSE 8084
+EXPOSE 8084 8094
 ENTRYPOINT ["java", "-jar", "app.jar"]

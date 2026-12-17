@@ -22,5 +22,5 @@ RUN mvn -B -f ledger-service/pom.xml package -DskipTests spring-boot:repackage
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /build/ledger-service/target/*.jar app.jar
-EXPOSE 8082 9090
+EXPOSE 8082 9090 8092
 ENTRYPOINT ["java", "-jar", "app.jar"]

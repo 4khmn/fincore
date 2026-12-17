@@ -22,5 +22,5 @@ RUN mvn -B -f transfer-service/pom.xml package -DskipTests spring-boot:repackage
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /build/transfer-service/target/*.jar app.jar
-EXPOSE 8083
+EXPOSE 8083 8093
 ENTRYPOINT ["java", "-jar", "app.jar"]
