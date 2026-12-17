@@ -67,6 +67,12 @@ Spring Boot-приложений.
 - Kubernetes
 - Maven
 
+## Мониторинг
+
+Для каждого микросервиса доступны метрики Prometheus/Grafana
+
+Подробнее: `docs/monitoring/monitoring.md`.
+
 ## Документация
 
 - requirements.md — функциональные и нефункциональные требования.
@@ -74,6 +80,7 @@ Spring Boot-приложений.
 - services.md — ответственность микросервисов.
 - financial-rules.md — правила финансовой корректности.
 - technology-stack.md — технологии и причины их использования.
+- monitoring/ — мониторинг (Prometheus + Grafana).
 
 ## Принципы разработки
 
