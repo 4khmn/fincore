@@ -14,5 +14,5 @@ RUN mvn -B -f api-gateway/pom.xml package -DskipTests spring-boot:repackage
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /build/api-gateway/target/*.jar app.jar
-EXPOSE 8080
+EXPOSE 8080 8090
 ENTRYPOINT ["java", "-jar", "app.jar"]

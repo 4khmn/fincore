@@ -17,5 +17,5 @@ RUN mvn -B -f identity-service/pom.xml package -DskipTests spring-boot:repackage
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /build/identity-service/target/*.jar app.jar
-EXPOSE 8081
+EXPOSE 8081 8091
 ENTRYPOINT ["java", "-jar", "app.jar"]

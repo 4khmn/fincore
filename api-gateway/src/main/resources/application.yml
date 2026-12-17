@@ -32,3 +32,11 @@ ratelimit:
   enabled: ${RATELIMIT_ENABLED}
   capacity: ${RATELIMIT_CAPACITY}
   key-resolver: ${RATELIMIT_KEY_RESOLVER}
+
+management:
+  server:
+    port: 8090
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
