@@ -8,6 +8,7 @@ import com.fincore.transferservice.entity.enums.OperationType;
 import com.fincore.transferservice.repository.OperationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,7 +26,8 @@ public class TopUpEventConsumer {
 
     @KafkaListener(topics = "top-up-events", groupId = "transfer-service-group")
     @Transactional
-    public void consumeTopUpEvent(String message) {
+    public void consumeTopUpEvent(ConsumerRecord<String, String> record) {
+        String message = record.value();
         try {
             TopUpEventDto event = objectMapper.readValue(message, TopUpEventDto.class);
             log.info("Received top-up event for transaction: {}", event.transactionId());

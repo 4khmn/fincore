@@ -47,5 +47,3 @@ build/
 /ledger-service/.env
 /transfer-service/.env
 /scheduler-service/.env
-
-old.config

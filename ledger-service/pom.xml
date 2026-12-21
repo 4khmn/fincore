@@ -196,6 +196,19 @@
             <version>1.0.0-SNAPSHOT</version>
         </dependency>
 
+        <!-- JSON logger for ELK -->
+        <dependency>
+            <groupId>net.logstash.logback</groupId>
+            <artifactId>logstash-logback-encoder</artifactId>
+            <version>${logstash-logback-encoder.version}</version>
+        </dependency>
+
+        <!-- AOP для TraceContextAspect (@Scheduled, @KafkaListener) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aop</artifactId>
+        </dependency>
+
     </dependencies>
 
     <build>

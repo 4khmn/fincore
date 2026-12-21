@@ -1,6 +1,8 @@
 package com.fincore.transferservice.kafka;
 
 import com.fincore.transferservice.dto.ScheduledTransferResultDto;
+import com.fincore.transferservice.logging.KafkaTraceUtils;
+import com.fincore.transferservice.logging.TraceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -46,7 +48,7 @@ public class ScheduledTransferResultPublisher {
         );
 
         try {
-            kafkaTemplate.send(TOPIC, executionKey, dto);
+            KafkaTraceUtils.sendWithTrace(kafkaTemplate, TOPIC, executionKey, dto);
             log.info("Published scheduled transfer result to {}: executionKey={}, status={}, transferId={}",
                     TOPIC, executionKey, status, transferId);
         } catch (Exception e) {

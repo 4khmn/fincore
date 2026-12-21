@@ -134,6 +134,13 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- JSON logger for ELK -->
+        <dependency>
+            <groupId>net.logstash.logback</groupId>
+            <artifactId>logstash-logback-encoder</artifactId>
+            <version>${logstash-logback-encoder.version}</version>
+        </dependency>
+
     </dependencies>
 
     <build>

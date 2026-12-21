@@ -11,6 +11,7 @@ import com.fincore.schedulerservice.repository.ScheduledOperationRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,7 +33,8 @@ public class ScheduledTransferResultConsumer {
 
     @KafkaListener(topics = TOPIC, groupId = "scheduler-service-group")
     @Transactional
-    public void consumeTransferResult(String message) {
+    public void consumeTransferResult(ConsumerRecord<String, String> record) {
+        String message = record.value();
         try {
             log.info("Received transfer result from Kafka: {}", message);
             ScheduledTransferResultDto result = objectMapper.readValue(message, ScheduledTransferResultDto.class);
