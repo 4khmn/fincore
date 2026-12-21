@@ -1,6 +1,7 @@
 package com.fincore.ledgerservice.service;
 
 import com.fincore.ledgerservice.entity.OutboxEvent;
+import com.fincore.ledgerservice.logging.KafkaTraceUtils;
 import com.fincore.ledgerservice.repository.OutboxEventRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,7 +33,7 @@ public class OutboxScheduler {
 
         for (OutboxEvent event : events) {
             try {
-                kafkaTemplate.send(TOP_UP_TOPIC, event.getAggregateId(), event.getPayload());
+                KafkaTraceUtils.sendWithTrace(kafkaTemplate, TOP_UP_TOPIC, event.getAggregateId(), event.getPayload());
                 event.setProcessed(true);
                 outboxEventRepository.save(event);
             } catch (Exception e) {

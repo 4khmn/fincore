@@ -2,6 +2,7 @@ package com.fincore.schedulerservice.kafka;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fincore.schedulerservice.entity.OutboxEvent;
+import com.fincore.schedulerservice.logging.KafkaTraceUtils;
 import com.fincore.schedulerservice.repository.OutboxEventRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,7 +37,7 @@ public class OutboxPublisher {
         for (OutboxEvent event : events) {
             try {
                 Map<String, Object> payloadMap = objectMapper.readValue(event.getPayload(), Map.class);
-                kafkaTemplate.send(TOPIC, event.getAggregateId().toString(), payloadMap).get();
+                KafkaTraceUtils.sendWithTrace(kafkaTemplate, TOPIC, event.getAggregateId().toString(), payloadMap).get();
                 event.setPublishedAt(OffsetDateTime.now());
                 outboxEventRepository.save(event);
                 log.info("Successfully published outbox event id: {} to topic: {}", event.getId(), TOPIC);

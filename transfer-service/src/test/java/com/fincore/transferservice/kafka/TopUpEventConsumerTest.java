@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fincore.transferservice.dto.TopUpEventDto;
 import com.fincore.transferservice.entity.Operation;
 import com.fincore.transferservice.repository.OperationRepository;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -49,7 +50,8 @@ class TopUpEventConsumerTest {
         when(objectMapper.readValue(jsonMessage, TopUpEventDto.class)).thenReturn(eventDto);
         when(operationRepository.findByReferenceId(txId)).thenReturn(Optional.empty());
 
-        topUpEventConsumer.consumeTopUpEvent(jsonMessage);
+        ConsumerRecord<String, String> record = new ConsumerRecord<>("top-up-events", 0, 0, null, jsonMessage);
+        topUpEventConsumer.consumeTopUpEvent(record);
 
         ArgumentCaptor<Operation> operationCaptor = ArgumentCaptor.forClass(Operation.class);
         verify(operationRepository).save(operationCaptor.capture());
@@ -79,7 +81,8 @@ class TopUpEventConsumerTest {
         when(objectMapper.readValue(jsonMessage, TopUpEventDto.class)).thenReturn(eventDto);
         when(operationRepository.findByReferenceId(txId)).thenReturn(Optional.of(new Operation()));
 
-        topUpEventConsumer.consumeTopUpEvent(jsonMessage);
+        ConsumerRecord<String, String> record = new ConsumerRecord<>("top-up-events", 0, 0, null, jsonMessage);
+        topUpEventConsumer.consumeTopUpEvent(record);
 
         verify(operationRepository, never()).save(any(Operation.class));
     }

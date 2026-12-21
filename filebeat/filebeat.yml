@@ -1,0 +1,60 @@
+filebeat.inputs:
+  - type: log
+    paths:
+      - /var/lib/docker/containers/*/*-json.log
+
+processors:
+  - add_docker_metadata:
+      host: "unix:///var/run/docker.sock"
+
+  - decode_json_fields:
+      fields: ["message"]
+      target: ""
+      overwrite_keys: true
+      add_error_key: true
+
+  - decode_json_fields:
+      fields: ["log"]
+      target: ""
+      overwrite_keys: true
+      add_error_key: true
+
+  - drop_fields:
+      fields: ["log"]
+      ignore_missing: true
+
+  - drop_fields:
+      fields: ["service.name", "trace.id", "span.id", "log.level", "log.logger", "process.thread.name", "log.level_value"]
+      ignore_missing: true
+
+  - rename:
+      fields:
+        - from: service
+          to: service.name
+        - from: traceId
+          to: trace.id
+        - from: spanId
+          to: span.id
+        - from: level
+          to: log.level
+        - from: logger
+          to: log.logger
+        - from: thread_name
+          to: process.thread.name
+        - from: level_value
+          to: log.level_value
+      ignore_missing: true
+
+output.elasticsearch:
+  hosts: ["http://elasticsearch:9200"]
+  index: "fincore-logs-%{+yyyy.MM.dd}"
+
+setup.ilm.enabled: false
+setup.template.name: "fincore-logs"
+setup.template.pattern: "fincore-logs-*"
+
+setup.kibana:
+  host: ["kibana:5601"]
+
+logging.level: info
+logging.to_files: false

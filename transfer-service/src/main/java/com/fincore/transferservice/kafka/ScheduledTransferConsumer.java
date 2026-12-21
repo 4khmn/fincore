@@ -13,6 +13,7 @@ import com.fincore.transferservice.repository.ScheduledTransferExecutionReposito
 import com.fincore.transferservice.service.TransferService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,7 +35,8 @@ public class ScheduledTransferConsumer {
 
     @KafkaListener(topics = "scheduler.transfer.commands", groupId = "transfer-service-group")
     @Transactional
-    public void consumeScheduledTransfer(String message) {
+    public void consumeScheduledTransfer(ConsumerRecord<String, String> record) {
+        String message = record.value();
         try {
             log.info("Received scheduled transfer command from Kafka: {}", message);
             ScheduledTransferCommandDto command = parseCommand(message);

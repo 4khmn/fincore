@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <!--
+      JSON-логирование для ELK стека.
+      Выводит одну JSON-строку на событие в stdout.
+      Filebeat забирает логи контейнеров из docker stdout и отправляет в Elasticsearch.
+
+      Поля в каждом JSON-эвенте:
+        @timestamp  - время события (ISO8601)
+        service     - имя микросервиса (spring.application.name)
+        traceId     - идентификатор сквозного запроса (из MDC / заголовка X-Trace-Id)
+        spanId      - идентификатор текущего спана/операции (из MDC / заголовка X-Span-Id)
+        message     - текст сообщения
+        logger      - имя логгера
+        exception   -.stacktrace, если есть Throwable
+        level       - уровень логирования (INFO, ERROR и т.д.)
+    -->
+    <property name="LOG_LEVEL" value="${LOG_LEVEL:-INFO}" />
+
+    <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="com.fincore.gateway.logging.JsonLogEncoder">
+            <customFields>{"service":"api-gateway"}</customFields>
+            <fieldNames>
+                <timestamp>@timestamp</timestamp>
+                <message>message</message>
+                <logger>logger</logger>
+                <level>level</level>
+                <stackTrace>exception</stackTrace>
+            </fieldNames>
+            <traceIdField>traceId</traceIdField>
+            <spanIdField>spanId</spanIdField>
+        </encoder>
+    </appender>
+
+    <root level="${LOG_LEVEL}">
+        <appender-ref ref="CONSOLE_JSON" />
+    </root>
+</configuration>
