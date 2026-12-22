@@ -11,6 +11,8 @@ jobs:
   build-and-test:
     name: Build and Unit tests
     runs-on: ubuntu-latest
+    env:
+      SPRING_PROFILES_ACTIVE: test
 
     steps:
       - name: Code checkout

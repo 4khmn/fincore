@@ -1,4 +1,4 @@
-package com.fincore.ledgerservice.service;
+package com.fincore.ledgerservice.scheduler;
 
 import com.fincore.ledgerservice.entity.OutboxEvent;
 import com.fincore.ledgerservice.logging.TraceContext;
@@ -65,8 +65,8 @@ class OutboxSchedulerTest {
         Header spanHeader = sent.headers().lastHeader("X-Span-Id");
         assertThat(traceHeader).isNotNull();
         assertThat(spanHeader).isNotNull();
-        assertThat(new String(traceHeader.value(), StandardCharsets.UTF_8)).isNotBlank();
-        assertThat(new String(spanHeader.value(), StandardCharsets.UTF_8)).isNotBlank();
+        assertThat(new String(traceHeader.value(), StandardCharsets.UTF_8)).isEqualTo("test-trace-id");
+        assertThat(new String(spanHeader.value(), StandardCharsets.UTF_8)).isEqualTo("test-span-id");
 
         assertThat(event.isProcessed()).isTrue();
         verify(outboxEventRepository).save(event);

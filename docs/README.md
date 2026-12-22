@@ -73,6 +73,17 @@ Spring Boot-приложений.
 
 Подробнее: `docs/monitoring/monitoring.md`.
 
+## Профили Spring
+
+- `local` — профиль по умолчанию (`spring.profiles.default=local`), если активный профиль
+  не задан. Запуск сервисов на локальной машине с инфраструктурой из `docker-compose`.
+  Планировщики и внешние вызовы включены.
+- `test` — профиль автотестов (активируется в `src/test/resources` и в CI).
+  Отключает все планировщики (`@Scheduled`, Quartz), фоновые Kafka-консьюмеры
+  и обращения к внешнему API курсов валют. Тестовая БД поднимается через Testcontainers.
+  Kafka-интеграционные тесты (`*KafkaIT`) поднимают Kafka через Testcontainers
+  и явно включают консьюмеры через `spring.kafka.listener.auto-startup=true`.
+
 ## Документация
 
 - requirements.md — функциональные и нефункциональные требования.

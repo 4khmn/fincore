@@ -1,6 +1,7 @@
-package com.fincore.schedulerservice.quartz;
+package com.fincore.schedulerservice.scheduler;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fincore.schedulerservice.dto.ScheduledTransferCommandDto;
 import com.fincore.schedulerservice.entity.OutboxEvent;
 import com.fincore.schedulerservice.entity.ScheduledExecution;
 import com.fincore.schedulerservice.entity.ScheduledOperation;
@@ -24,7 +25,6 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.Date;
-import java.util.Map;
 import java.util.TimeZone;
 import java.util.UUID;
 
@@ -86,16 +86,16 @@ public class ScheduledTransferJob implements Job {
             executionRepository.save(execution);
 
             try {
-                Map<String, Object> payloadMap = Map.of(
-                        "executionId", executionId,
-                        "executionKey", executionKey,
-                        "scheduleId", operation.getId(),
-                        "fromAccountId", operation.getFromAccountId(),
-                        "toAccountId", operation.getToAccountId(),
-                        "amountMinor", operation.getAmountMinor(),
-                        "currency", operation.getCurrency()
+                ScheduledTransferCommandDto payload = new ScheduledTransferCommandDto(
+                        executionId,
+                        executionKey,
+                        operation.getId(),
+                        operation.getFromAccountId(),
+                        operation.getToAccountId(),
+                        operation.getAmountMinor(),
+                        operation.getCurrency()
                 );
-                String payloadJson = objectMapper.writeValueAsString(payloadMap);
+                String payloadJson = objectMapper.writeValueAsString(payload);
 
                 OutboxEvent outboxEvent = OutboxEvent.builder()
                         .id(UUID.randomUUID())

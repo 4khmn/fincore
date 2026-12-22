@@ -1,6 +1,7 @@
-package com.fincore.schedulerservice.kafka;
+package com.fincore.schedulerservice.scheduler;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fincore.schedulerservice.dto.ScheduledTransferCommandDto;
 import com.fincore.schedulerservice.entity.OutboxEvent;
 import com.fincore.schedulerservice.logging.KafkaTraceUtils;
 import com.fincore.schedulerservice.repository.OutboxEventRepository;
@@ -13,7 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Map;
 
 @Slf4j
 @Component
@@ -36,8 +36,11 @@ public class OutboxPublisher {
 
         for (OutboxEvent event : events) {
             try {
-                Map<String, Object> payloadMap = objectMapper.readValue(event.getPayload(), Map.class);
-                KafkaTraceUtils.sendWithTrace(kafkaTemplate, TOPIC, event.getAggregateId().toString(), payloadMap).get();
+                ScheduledTransferCommandDto payload = objectMapper.readValue(
+                        event.getPayload(),
+                        ScheduledTransferCommandDto.class
+                );
+                KafkaTraceUtils.sendWithTrace(kafkaTemplate, TOPIC, event.getAggregateId().toString(), payload).get();
                 event.setPublishedAt(OffsetDateTime.now());
                 outboxEventRepository.save(event);
                 log.info("Successfully published outbox event id: {} to topic: {}", event.getId(), TOPIC);

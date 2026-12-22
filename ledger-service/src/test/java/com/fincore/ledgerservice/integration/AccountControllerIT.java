@@ -3,14 +3,11 @@ package com.fincore.ledgerservice.integration;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fincore.ledgerservice.dto.AccountCreateDto;
 import com.fincore.ledgerservice.entity.enums.Currency;
-import com.fincore.ledgerservice.exchange.service.ExchangeRateScheduler;
-import com.fincore.ledgerservice.exchange.service.ExchangeRateService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -27,12 +24,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 class AccountControllerIT extends BaseIT {
-
-    @MockitoBean
-    private ExchangeRateService exchangeRateService;
-
-    @MockitoBean
-    private ExchangeRateScheduler exchangeRateScheduler;
 
     @Autowired
     private MockMvc mockMvc;

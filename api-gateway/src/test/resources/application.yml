@@ -6,6 +6,8 @@ jwt:
   secret: test-jwt-secret-do-not-use-in-production-abcdef1234567890
 
 spring:
+  profiles:
+    active: test
   application:
     name: api-gateway
   cloud:

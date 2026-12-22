@@ -1,5 +1,6 @@
-package com.fincore.ledgerservice.exchange.service;
+package com.fincore.ledgerservice.scheduler;
 
+import com.fincore.ledgerservice.exchange.service.ExchangeRateService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
