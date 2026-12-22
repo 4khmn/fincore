@@ -5,3 +5,5 @@ databaseChangeLog:
       file: db/changelog/sql/002-add-operations.sql
   - include:
       file: db/changelog/sql/003-add-scheduled-transfer-executions.sql
+  - include:
+      file: db/changelog/sql/004-add-indexes.sql
