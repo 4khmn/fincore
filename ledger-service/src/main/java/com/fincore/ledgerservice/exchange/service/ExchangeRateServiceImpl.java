@@ -1,22 +1,21 @@
 package com.fincore.ledgerservice.exchange.service;
 
+import com.fincore.ledgerservice.cache.CacheNames;
 import com.fincore.ledgerservice.entity.enums.Currency;
 import com.fincore.ledgerservice.exchange.client.ExchangeRateClient;
+import com.fincore.ledgerservice.exchange.dto.ExchangeRateSnapshot;
 import com.fincore.ledgerservice.exchange.dto.SourceExchangeRatesResponse;
-import com.fincore.ledgerservice.exchange.entity.ExchangeRate;
-import com.fincore.ledgerservice.exchange.repository.ExchangeRateRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.Optional;
 
 @Service
 @Slf4j
@@ -24,11 +23,11 @@ import java.util.Optional;
 public class ExchangeRateServiceImpl implements ExchangeRateService {
 
     private final ExchangeRateClient exchangeRateClient;
-    private final ExchangeRateRepository exchangeRateRepository;
     private final ExchangeRateWriter exchangeRateWriter;
-
+    private final ExchangeRateSnapshotProvider snapshotProvider;
 
     @Override
+    @CacheEvict(cacheNames = CacheNames.EXCHANGE_RATES, key = "'snapshot'")
     public void updateRates() {
         SourceExchangeRatesResponse sourceResponse = exchangeRateClient.getLatestRates("USD");
 
@@ -36,6 +35,7 @@ public class ExchangeRateServiceImpl implements ExchangeRateService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheNames.EXCHANGE_RATES, key = "'snapshot'")
     public void initializeRates() {
         updateRates();
     }
@@ -45,20 +45,26 @@ public class ExchangeRateServiceImpl implements ExchangeRateService {
         if (fromCurrency.equals(toCurrency)) {
             return BigDecimal.ONE;
         }
-        BigDecimal fromUSD = exchangeRateRepository.findByBaseCurrencyAndQuoteCurrency(Currency.USD, fromCurrency).orElseThrow(
-                () -> new EntityNotFoundException("Currency " + fromCurrency + " not found")
-        ).getRate();
-        BigDecimal toUSD = exchangeRateRepository.findByBaseCurrencyAndQuoteCurrency(Currency.USD, toCurrency).orElseThrow(
-                () -> new EntityNotFoundException("Currency " + toCurrency + " not found")
-        ).getRate();
+        ExchangeRateSnapshot snapshot = snapshotProvider.getSnapshot();
+        BigDecimal fromUSD = usdRate(snapshot, fromCurrency);
+        BigDecimal toUSD = usdRate(snapshot, toCurrency);
         return toUSD.divide(fromUSD, 10, RoundingMode.HALF_EVEN);
     }
 
     @Override
-    @Transactional(readOnly = true)
     public LocalDateTime getLastUpdated() {
-        return LocalDateTime.ofInstant(exchangeRateRepository.findByBaseCurrencyAndQuoteCurrency(Currency.USD, Currency.USD).orElseThrow(
-                () -> new EntityNotFoundException("Currency USD not found"))
-                .getFetchedAt(), ZoneOffset.UTC);
+        Instant fetchedAt = snapshotProvider.getSnapshot().fetchedAt();
+        if (fetchedAt == null) {
+            throw new EntityNotFoundException("Currency USD not found");
+        }
+        return LocalDateTime.ofInstant(fetchedAt, ZoneOffset.UTC);
+    }
+
+    private BigDecimal usdRate(ExchangeRateSnapshot snapshot, Currency currency) {
+        BigDecimal rate = snapshot.usdRates().get(currency);
+        if (rate == null) {
+            throw new EntityNotFoundException("Currency " + currency + " not found");
+        }
+        return rate;
     }
 }

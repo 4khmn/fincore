@@ -9,6 +9,7 @@ import org.apache.kafka.common.serialization.StringDeserializer;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.KafkaContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -26,6 +27,7 @@ public abstract class BaseIT {
 
     static final PostgreSQLContainer<?> postgres;
     static final KafkaContainer kafka;
+    static final GenericContainer<?> redis;
 
     static {
         postgres = new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"))
@@ -36,6 +38,10 @@ public abstract class BaseIT {
 
         kafka = new KafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.6.0"));
         kafka.start();
+
+        redis = new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
+                .withExposedPorts(6379);
+        redis.start();
     }
 
     @DynamicPropertySource
@@ -48,6 +54,8 @@ public abstract class BaseIT {
         registry.add("spring.liquibase.change-log", () -> "classpath:db/changelog/changelog-master.yaml");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "none");
         registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
+        registry.add("spring.data.redis.host", redis::getHost);
+        registry.add("spring.data.redis.port", () -> redis.getMappedPort(6379));
     }
 
     protected KafkaConsumer<String, String> createKafkaConsumer() {

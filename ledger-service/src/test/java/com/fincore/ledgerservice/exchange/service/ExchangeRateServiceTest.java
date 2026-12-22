@@ -2,9 +2,8 @@ package com.fincore.ledgerservice.exchange.service;
 
 import com.fincore.ledgerservice.entity.enums.Currency;
 import com.fincore.ledgerservice.exchange.client.ExchangeRateClient;
+import com.fincore.ledgerservice.exchange.dto.ExchangeRateSnapshot;
 import com.fincore.ledgerservice.exchange.dto.SourceExchangeRatesResponse;
-import com.fincore.ledgerservice.exchange.entity.ExchangeRate;
-import com.fincore.ledgerservice.exchange.repository.ExchangeRateRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,7 +17,6 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Map;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -32,9 +30,9 @@ class ExchangeRateServiceTest {
     @Mock
     private ExchangeRateClient exchangeRateClient;
     @Mock
-    private ExchangeRateRepository exchangeRateRepository;
-    @Mock
     private ExchangeRateWriter exchangeRateWriter;
+    @Mock
+    private ExchangeRateSnapshotProvider snapshotProvider;
 
     @InjectMocks
     private ExchangeRateServiceImpl exchangeRateService;
@@ -70,21 +68,19 @@ class ExchangeRateServiceTest {
         BigDecimal rate = exchangeRateService.getExchangeRate(Currency.EUR, Currency.EUR);
 
         assertThat(rate).isEqualTo(BigDecimal.ONE);
-        verifyNoInteractions(exchangeRateRepository);
+        verifyNoInteractions(snapshotProvider);
     }
 
     @Test
     void getExchangeRate_shouldCrossCalculateViaUsd_withHalfEvenRounding() {
-        ExchangeRate fromRate = new ExchangeRate();
-        fromRate.setRate(new BigDecimal("100.00"));
-
-        ExchangeRate toRate = new ExchangeRate();
-        toRate.setRate(new BigDecimal("92.345"));
-
-        when(exchangeRateRepository.findByBaseCurrencyAndQuoteCurrency(Currency.USD, Currency.RUB))
-                .thenReturn(Optional.of(fromRate));
-        when(exchangeRateRepository.findByBaseCurrencyAndQuoteCurrency(Currency.USD, Currency.EUR))
-                .thenReturn(Optional.of(toRate));
+        ExchangeRateSnapshot snapshot = new ExchangeRateSnapshot(
+                Map.of(
+                        Currency.RUB, new BigDecimal("100.00"),
+                        Currency.EUR, new BigDecimal("92.345")
+                ),
+                Instant.parse("2026-11-29T10:15:30Z")
+        );
+        when(snapshotProvider.getSnapshot()).thenReturn(snapshot);
 
         BigDecimal result = exchangeRateService.getExchangeRate(Currency.RUB, Currency.EUR);
 
@@ -96,8 +92,11 @@ class ExchangeRateServiceTest {
 
     @Test
     void getExchangeRate_shouldThrowEntityNotFoundException_whenFromCurrencyMissing() {
-        when(exchangeRateRepository.findByBaseCurrencyAndQuoteCurrency(Currency.USD, Currency.RUB))
-                .thenReturn(Optional.empty());
+        ExchangeRateSnapshot snapshot = new ExchangeRateSnapshot(
+                Map.of(Currency.EUR, new BigDecimal("92.345")),
+                Instant.parse("2026-11-29T10:15:30Z")
+        );
+        when(snapshotProvider.getSnapshot()).thenReturn(snapshot);
 
         assertThatThrownBy(() -> exchangeRateService.getExchangeRate(Currency.RUB, Currency.EUR))
                 .isInstanceOf(EntityNotFoundException.class)
@@ -106,13 +105,11 @@ class ExchangeRateServiceTest {
 
     @Test
     void getExchangeRate_shouldThrowEntityNotFoundException_whenToCurrencyMissing() {
-        ExchangeRate fromRate = new ExchangeRate();
-        fromRate.setRate(new BigDecimal("90.00"));
-
-        when(exchangeRateRepository.findByBaseCurrencyAndQuoteCurrency(Currency.USD, Currency.RUB))
-                .thenReturn(Optional.of(fromRate));
-        when(exchangeRateRepository.findByBaseCurrencyAndQuoteCurrency(Currency.USD, Currency.EUR))
-                .thenReturn(Optional.empty());
+        ExchangeRateSnapshot snapshot = new ExchangeRateSnapshot(
+                Map.of(Currency.RUB, new BigDecimal("100.00")),
+                Instant.parse("2026-11-29T10:15:30Z")
+        );
+        when(snapshotProvider.getSnapshot()).thenReturn(snapshot);
 
         assertThatThrownBy(() -> exchangeRateService.getExchangeRate(Currency.RUB, Currency.EUR))
                 .isInstanceOf(EntityNotFoundException.class)
@@ -120,13 +117,13 @@ class ExchangeRateServiceTest {
     }
 
     @Test
-    void getLastUpdated_shouldReturnUtcLocalDateTimeFromUsdRate() {
+    void getLastUpdated_shouldReturnUtcLocalDateTimeFromSnapshot() {
         Instant fetchedAt = Instant.parse("2026-11-29T10:15:30Z");
-        ExchangeRate usdRate = new ExchangeRate();
-        usdRate.setFetchedAt(fetchedAt);
-
-        when(exchangeRateRepository.findByBaseCurrencyAndQuoteCurrency(Currency.USD, Currency.USD))
-                .thenReturn(Optional.of(usdRate));
+        ExchangeRateSnapshot snapshot = new ExchangeRateSnapshot(
+                Map.of(Currency.USD, BigDecimal.ONE),
+                fetchedAt
+        );
+        when(snapshotProvider.getSnapshot()).thenReturn(snapshot);
 
         LocalDateTime result = exchangeRateService.getLastUpdated();
 
@@ -135,8 +132,11 @@ class ExchangeRateServiceTest {
 
     @Test
     void getLastUpdated_shouldThrowEntityNotFoundException_whenUsdRateMissing() {
-        when(exchangeRateRepository.findByBaseCurrencyAndQuoteCurrency(Currency.USD, Currency.USD))
-                .thenReturn(Optional.empty());
+        ExchangeRateSnapshot snapshot = new ExchangeRateSnapshot(
+                Map.of(Currency.EUR, new BigDecimal("92.345")),
+                null
+        );
+        when(snapshotProvider.getSnapshot()).thenReturn(snapshot);
 
         assertThatThrownBy(() -> exchangeRateService.getLastUpdated())
                 .isInstanceOf(EntityNotFoundException.class)
