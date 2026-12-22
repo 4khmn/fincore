@@ -8,6 +8,7 @@ import com.fincore.ledger.grpc.v1.ExecuteTransferResponse;
 import com.fincore.ledger.grpc.v1.GetAccountsByOwnerRequest;
 import com.fincore.ledger.grpc.v1.GetAccountsByOwnerResponse;
 import com.fincore.ledger.grpc.v1.LedgerGrpcServiceGrpc;
+import com.fincore.ledgerservice.dto.LedgerAccountRef;
 import com.fincore.ledgerservice.entity.Account;
 import com.fincore.ledgerservice.entity.AccountBalance;
 import com.fincore.ledgerservice.entity.enums.AccountStatus;
@@ -204,8 +205,8 @@ public class LedgerTransferGrpcService extends LedgerGrpcServiceGrpc.LedgerGrpcS
         ledgerTransactionService.createAndSaveLedgerTransactionAndEntries(
                 operationId,
                 LedgerTransactionOperationType.TRANSFER,
-                fromAccount,
-                toAccount,
+                LedgerAccountRef.from(fromAccount),
+                LedgerAccountRef.from(toAccount),
                 amountMinor
         );
 

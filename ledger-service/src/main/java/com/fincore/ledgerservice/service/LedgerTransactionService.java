@@ -1,11 +1,11 @@
 package com.fincore.ledgerservice.service;
 
-import com.fincore.ledgerservice.entity.Account;
+import com.fincore.ledgerservice.dto.LedgerAccountRef;
 import com.fincore.ledgerservice.entity.LedgerEntry;
 import com.fincore.ledgerservice.entity.LedgerTransaction;
-import com.fincore.ledgerservice.entity.enums.Currency;
 import com.fincore.ledgerservice.entity.enums.LedgerTransactionOperationType;
 import com.fincore.ledgerservice.entity.enums.LedgerTransactionStatus;
+import com.fincore.ledgerservice.repository.AccountRepository;
 import com.fincore.ledgerservice.repository.LedgerEntryRepository;
 import com.fincore.ledgerservice.repository.LedgerTransactionRepository;
 import lombok.RequiredArgsConstructor;
@@ -24,19 +24,20 @@ public class LedgerTransactionService {
 
     private final LedgerTransactionRepository ledgerTransactionRepository;
     private final LedgerEntryRepository ledgerEntryRepository;
+    private final AccountRepository accountRepository;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public LedgerTransaction createAndSaveLedgerTransactionAndEntries(
             UUID operationId,
             LedgerTransactionOperationType operationType,
-            Account accountFrom,
-            Account accountTo,
+            LedgerAccountRef accountFrom,
+            LedgerAccountRef accountTo,
             long amountMinor
     ) {
         LedgerTransaction transaction = createLedgerTransaction(operationId, operationType);
         transaction = ledgerTransactionRepository.save(transaction);
-        LedgerEntry ledgerEntry1 = createLedgerEntry(transaction, accountFrom, -amountMinor, accountFrom.getCurrency());
-        LedgerEntry ledgerEntry2 = createLedgerEntry(transaction, accountTo, amountMinor, accountTo.getCurrency());
+        LedgerEntry ledgerEntry1 = createLedgerEntry(transaction, accountFrom, -amountMinor);
+        LedgerEntry ledgerEntry2 = createLedgerEntry(transaction, accountTo, amountMinor);
         ledgerEntryRepository.saveAll(List.of(ledgerEntry1, ledgerEntry2));
 
         return transaction;
@@ -58,15 +59,14 @@ public class LedgerTransactionService {
 
     private LedgerEntry createLedgerEntry(
             LedgerTransaction transaction,
-            Account account,
-            long amountMinor,
-            Currency currency
+            LedgerAccountRef accountRef,
+            long amountMinor
     ) {
         return LedgerEntry.builder()
             .transaction(transaction)
-            .account(account)
+            .account(accountRepository.getReferenceById(accountRef.accountId()))
             .amountMinor(amountMinor)
-            .currency(currency)
+            .currency(accountRef.currency())
             .createdAt(LocalDateTime.now())
             .build();
     }

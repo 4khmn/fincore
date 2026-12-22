@@ -2,6 +2,7 @@ package com.fincore.ledgerservice.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fincore.ledgerservice.cache.CacheNames;
+import com.fincore.ledgerservice.dto.SystemAccountMetadata;
 import com.fincore.ledgerservice.exchange.dto.ExchangeRateSnapshot;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.EnableCaching;
@@ -25,23 +26,35 @@ public class RedisCacheConfig {
     public RedisCacheManager redisCacheManager(
             RedisConnectionFactory connectionFactory,
             ObjectMapper objectMapper,
-            @Value("${app.cache.exchange-rates-ttl}") Duration exchangeRatesTtl
+            @Value("${app.cache.exchange-rates-ttl}") Duration exchangeRatesTtl,
+            @Value("${app.cache.system-accounts-ttl}") Duration systemAccountsTtl
     ) {
         RedisCacheConfiguration baseConfiguration = RedisCacheConfiguration.defaultCacheConfig()
                 .computePrefixWith(cacheName -> KEY_PREFIX + cacheName + ":")
                 .disableCachingNullValues();
 
-        var snapshotSerializer = new Jackson2JsonRedisSerializer<>(objectMapper, ExchangeRateSnapshot.class);
-
-        RedisCacheConfiguration exchangeRatesConfiguration = baseConfiguration
-                .entryTtl(exchangeRatesTtl)
-                .serializeValuesWith(
-                        RedisSerializationContext.SerializationPair.fromSerializer(snapshotSerializer)
-                );
-
         return RedisCacheManager.builder(connectionFactory)
                 .cacheDefaults(baseConfiguration)
-                .withCacheConfiguration(CacheNames.EXCHANGE_RATES, exchangeRatesConfiguration)
+                .withCacheConfiguration(
+                        CacheNames.EXCHANGE_RATES,
+                        cacheConfiguration(baseConfiguration, objectMapper, ExchangeRateSnapshot.class, exchangeRatesTtl)
+                )
+                .withCacheConfiguration(
+                        CacheNames.SYSTEM_ACCOUNTS,
+                        cacheConfiguration(baseConfiguration, objectMapper, SystemAccountMetadata.class, systemAccountsTtl)
+                )
                 .build();
+    }
+
+    private <T> RedisCacheConfiguration cacheConfiguration(
+            RedisCacheConfiguration baseConfiguration,
+            ObjectMapper objectMapper,
+            Class<T> valueType,
+            Duration ttl
+    ) {
+        var serializer = new Jackson2JsonRedisSerializer<>(objectMapper, valueType);
+        return baseConfiguration
+                .entryTtl(ttl)
+                .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(serializer));
     }
 }

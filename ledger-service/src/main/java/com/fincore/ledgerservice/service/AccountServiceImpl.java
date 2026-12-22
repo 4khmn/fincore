@@ -4,6 +4,8 @@ package com.fincore.ledgerservice.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fincore.ledgerservice.dto.AccountCreateDto;
 import com.fincore.ledgerservice.dto.AccountResponseDto;
+import com.fincore.ledgerservice.dto.LedgerAccountRef;
+import com.fincore.ledgerservice.dto.SystemAccountMetadata;
 import com.fincore.ledgerservice.dto.TopUpRequestDto;
 import com.fincore.ledgerservice.dto.TopUpResponseDto;
 import com.fincore.ledgerservice.dto.SummaryBalancesDto;
@@ -13,7 +15,6 @@ import com.fincore.ledgerservice.entity.AccountBalance;
 import com.fincore.ledgerservice.entity.IdempotencyRecord;
 import com.fincore.ledgerservice.entity.LedgerTransaction;
 import com.fincore.ledgerservice.entity.OutboxEvent;
-import com.fincore.ledgerservice.entity.enums.AccountType;
 import com.fincore.ledgerservice.entity.enums.AccountStatus;
 import com.fincore.ledgerservice.entity.enums.Currency;
 import com.fincore.ledgerservice.entity.enums.LedgerTransactionOperationType;
@@ -25,6 +26,7 @@ import com.fincore.ledgerservice.repository.AccountRepository;
 import com.fincore.ledgerservice.repository.IdempotencyRecordRepository;
 import com.fincore.ledgerservice.repository.AccountBalanceRepository;
 import com.fincore.ledgerservice.repository.OutboxEventRepository;
+import com.fincore.ledgerservice.system.service.SystemAccountMetadataProvider;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -53,6 +55,7 @@ public class AccountServiceImpl implements AccountService {
     private final OutboxEventRepository outboxEventRepository;
     private final ExchangeRateService exchangeRateService;
     private final LedgerTransactionService ledgerTransactionService;
+    private final SystemAccountMetadataProvider systemAccountMetadataProvider;
     private final AccountMapper mapper;
     private final ObjectMapper objectMapper;
 
@@ -111,22 +114,21 @@ public class AccountServiceImpl implements AccountService {
             return buildTopUpResponseDto(record.getTransaction(), dto.amount(), account);
         }
 
-        Account systemAccount = accountRepository
-                .findByAccountTypeAndCurrency(AccountType.SYSTEM, account.getCurrency()).orElseThrow(
-                        () -> new EntityNotFoundException(
-                                "System account with currency: " + account.getCurrency().name() + " not found"
-                        )
-                );
+        SystemAccountMetadata systemAccountMetadata =
+                systemAccountMetadataProvider.getByCurrency(account.getCurrency());
+        AccountBalance systemBalance = accountBalanceRepository.findById(systemAccountMetadata.id())
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "System account balance for account: " + systemAccountMetadata.id() + " not found"
+                ));
 
         LedgerTransaction transaction = ledgerTransactionService.createAndSaveLedgerTransactionAndEntries(
                 UUID.randomUUID(),
                 LedgerTransactionOperationType.TOP_UP,
-                systemAccount,
-                account,
+                LedgerAccountRef.from(systemAccountMetadata),
+                LedgerAccountRef.from(account),
                 needToAddAmountMinor);
 
         AccountBalance userBalance = account.getBalance();
-        AccountBalance systemBalance = systemAccount.getBalance();
 
         LocalDateTime now = LocalDateTime.now();
 

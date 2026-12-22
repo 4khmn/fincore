@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.fincore.ledgerservice.dto.AccountCreateDto;
 import com.fincore.ledgerservice.dto.AccountResponseDto;
+import com.fincore.ledgerservice.dto.LedgerAccountRef;
 import com.fincore.ledgerservice.dto.SummaryBalancesDto;
+import com.fincore.ledgerservice.dto.SystemAccountMetadata;
 import com.fincore.ledgerservice.dto.TopUpRequestDto;
 import com.fincore.ledgerservice.dto.TopUpResponseDto;
 import com.fincore.ledgerservice.entity.Account;
@@ -27,6 +29,7 @@ import com.fincore.ledgerservice.repository.IdempotencyRecordRepository;
 import com.fincore.ledgerservice.repository.LedgerEntryRepository;
 import com.fincore.ledgerservice.repository.LedgerTransactionRepository;
 import com.fincore.ledgerservice.repository.OutboxEventRepository;
+import com.fincore.ledgerservice.system.service.SystemAccountMetadataProvider;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -72,6 +75,8 @@ class AccountServiceTest {
     private LedgerEntryRepository ledgerEntryRepository;
     @Mock
     private LedgerTransactionService ledgerTransactionService;
+    @Mock
+    private SystemAccountMetadataProvider systemAccountMetadataProvider;
     @Mock
     private AccountMapper mapper;
     @Spy
@@ -232,10 +237,15 @@ class AccountServiceTest {
         when(accountRepository.findByIdAndOwnerUserId(accountId, ownerId)).thenReturn(Optional.of(activeAccount));
         when(idempotencyRecordRepository.findByUserIdAndIdempotencyKey(ownerId, idempotencyKey))
                 .thenReturn(Optional.empty());
-        when(accountRepository.findByAccountTypeAndCurrency(AccountType.SYSTEM, Currency.RUB))
-                .thenReturn(Optional.of(systemAccount));
+        when(systemAccountMetadataProvider.getByCurrency(Currency.RUB))
+                .thenReturn(SystemAccountMetadata.from(systemAccount));
+        when(accountBalanceRepository.findById(systemAccount.getId())).thenReturn(Optional.of(systemBalance));
         when(ledgerTransactionService.createAndSaveLedgerTransactionAndEntries(
-                any(), eq(LedgerTransactionOperationType.TOP_UP), eq(systemAccount), eq(activeAccount), eq(5025L)
+                any(),
+                eq(LedgerTransactionOperationType.TOP_UP),
+                eq(LedgerAccountRef.from(systemAccount)),
+                eq(LedgerAccountRef.from(activeAccount)),
+                eq(5025L)
         )).thenReturn(tx);
 
         TopUpResponseDto response = accountService.topUp(accountId, ownerId, requestDto, idempotencyKey);
@@ -248,6 +258,7 @@ class AccountServiceTest {
 
         assertThat(balance.getBalanceMinor()).isEqualTo(15_025L);
         assertThat(balance.getUpdatedAt()).isNotNull();
+        assertThat(systemBalance.getBalanceMinor()).isEqualTo(1_000_000L - 5025L);
         verify(accountBalanceRepository).saveAll(anyList());
 
         ArgumentCaptor<OutboxEvent> outboxCaptor = ArgumentCaptor.forClass(OutboxEvent.class);
@@ -363,12 +374,31 @@ class AccountServiceTest {
         when(accountRepository.findByIdAndOwnerUserId(accountId, ownerId)).thenReturn(Optional.of(activeAccount));
         when(idempotencyRecordRepository.findByUserIdAndIdempotencyKey(ownerId, idempotencyKey))
                 .thenReturn(Optional.empty());
-        when(accountRepository.findByAccountTypeAndCurrency(AccountType.SYSTEM, Currency.RUB))
-                .thenReturn(Optional.empty());
+        when(systemAccountMetadataProvider.getByCurrency(Currency.RUB))
+                .thenThrow(new EntityNotFoundException("System account with currency: RUB not found"));
 
         assertThatThrownBy(() -> accountService.topUp(accountId, ownerId, requestDto, idempotencyKey))
                 .isInstanceOf(EntityNotFoundException.class)
                 .hasMessageContaining("System account");
+    }
+
+    @Test
+    void topUp_shouldThrowEntityNotFoundException_whenSystemBalanceMissing() {
+        TopUpRequestDto requestDto = new TopUpRequestDto("10.00");
+
+        when(accountRepository.findByIdAndOwnerUserId(accountId, ownerId)).thenReturn(Optional.of(activeAccount));
+        when(idempotencyRecordRepository.findByUserIdAndIdempotencyKey(ownerId, idempotencyKey))
+                .thenReturn(Optional.empty());
+        when(systemAccountMetadataProvider.getByCurrency(Currency.RUB))
+                .thenReturn(SystemAccountMetadata.from(systemAccount));
+        when(accountBalanceRepository.findById(systemAccount.getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> accountService.topUp(accountId, ownerId, requestDto, idempotencyKey))
+                .isInstanceOf(EntityNotFoundException.class)
+                .hasMessageContaining("System account");
+
+        verify(ledgerTransactionService, never())
+                .createAndSaveLedgerTransactionAndEntries(any(), any(), any(), any(), anyLong());
     }
 
     @Test
@@ -383,10 +413,15 @@ class AccountServiceTest {
         when(accountRepository.findByIdAndOwnerUserId(accountId, ownerId)).thenReturn(Optional.of(activeAccount));
         when(idempotencyRecordRepository.findByUserIdAndIdempotencyKey(ownerId, idempotencyKey))
                 .thenReturn(Optional.empty());
-        when(accountRepository.findByAccountTypeAndCurrency(AccountType.SYSTEM, Currency.RUB))
-                .thenReturn(Optional.of(systemAccount));
+        when(systemAccountMetadataProvider.getByCurrency(Currency.RUB))
+                .thenReturn(SystemAccountMetadata.from(systemAccount));
+        when(accountBalanceRepository.findById(systemAccount.getId())).thenReturn(Optional.of(systemBalance));
         when(ledgerTransactionService.createAndSaveLedgerTransactionAndEntries(
-                any(), eq(LedgerTransactionOperationType.TOP_UP), eq(systemAccount), eq(activeAccount), eq(5025L)
+                any(),
+                eq(LedgerTransactionOperationType.TOP_UP),
+                eq(LedgerAccountRef.from(systemAccount)),
+                eq(LedgerAccountRef.from(activeAccount)),
+                eq(5025L)
         )).thenReturn(tx);
 
         assertThatThrownBy(() -> accountService.topUp(accountId, ownerId, requestDto, idempotencyKey))
