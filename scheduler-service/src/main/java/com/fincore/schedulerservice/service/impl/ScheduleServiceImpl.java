@@ -9,7 +9,7 @@ import com.fincore.schedulerservice.exception.ScheduleValidationException;
 import com.fincore.schedulerservice.exception.SchedulerException;
 import com.fincore.schedulerservice.mapper.ExecutionMapper;
 import com.fincore.schedulerservice.mapper.ScheduleMapper;
-import com.fincore.schedulerservice.quartz.ScheduledTransferJob;
+import com.fincore.schedulerservice.scheduler.ScheduledTransferJob;
 import com.fincore.schedulerservice.repository.ScheduledExecutionRepository;
 import com.fincore.schedulerservice.repository.ScheduledOperationRepository;
 import com.fincore.schedulerservice.service.ScheduleService;

@@ -1,4 +1,4 @@
-package com.fincore.ledgerservice.service;
+package com.fincore.ledgerservice.scheduler;
 
 import com.fincore.ledgerservice.entity.OutboxEvent;
 import com.fincore.ledgerservice.logging.KafkaTraceUtils;
