@@ -42,6 +42,9 @@ public class ProfileServiceTest {
     @Mock
     private AvatarService avatarService;
 
+    @Mock
+    private ProfileProvider profileProvider;
+
     @InjectMocks
     private ProfileServiceImpl profileService;
 
@@ -62,15 +65,14 @@ public class ProfileServiceTest {
                 Role.USER,
                 LocalDateTime.now()
         );
-        given(userRepository.findByUsername(userPrincipal.getUsername())).willReturn(Optional.of(user));
-        given(mapper.toMajorProfileDto(user)).willReturn(expected);
+        given(profileProvider.getByUsername(userPrincipal.getUsername())).willReturn(expected);
 
         ProfileMajorResponseDto actual = profileService.getMyProfile(userPrincipal);
 
         assertNotNull(actual);
         assertEquals(expected, actual);
-        verify(userRepository).findByUsername(userPrincipal.getUsername());
-        verify(mapper).toMajorProfileDto(user);
+        verify(profileProvider).getByUsername(userPrincipal.getUsername());
+        verifyNoInteractions(mapper);
     }
 
     @Test
@@ -79,22 +81,30 @@ public class ProfileServiceTest {
         user.setUsername("test");
         user.setRole(Role.USER);
         UserPrincipal userPrincipal = UserPrincipal.create(user);
-        given(userRepository.findByUsername(userPrincipal.getUsername())).willReturn(Optional.empty());
+        given(profileProvider.getByUsername(userPrincipal.getUsername()))
+                .willThrow(new EntityNotFoundException("User with username " + userPrincipal.getUsername() + " not found"));
 
         assertThatThrownBy(() -> profileService.getMyProfile(userPrincipal))
                 .isInstanceOf(EntityNotFoundException.class)
                 .hasMessage("User with username " + userPrincipal.getUsername() + " not found");
 
-        verify(userRepository).findByUsername(userPrincipal.getUsername());
+        verify(profileProvider).getByUsername(userPrincipal.getUsername());
         verifyNoInteractions(mapper);
     }
 
     @Test
     void getProfileByUsername_Success() {
-        User user = new User();
-        user.setUsername("test");
-        user.setRole(Role.USER);
-        UserPrincipal userPrincipal = UserPrincipal.create(user);
+        ProfileMajorResponseDto profile = new ProfileMajorResponseDto(
+                "test",
+                "firstName",
+                "lastName",
+                "bio",
+                "email",
+                "phoneNumber",
+                "avatarUrl",
+                Role.USER,
+                LocalDateTime.now()
+        );
         ProfileMinorResponseDto expected = new ProfileMinorResponseDto(
                 "test",
                 "firstName",
@@ -103,30 +113,27 @@ public class ProfileServiceTest {
                 "email",
                 LocalDateTime.now()
         );
-        given(userRepository.findByUsername(userPrincipal.getUsername())).willReturn(Optional.of(user));
-        given(mapper.toMinorProfileDto(user)).willReturn(expected);
+        given(profileProvider.getByUsername("test")).willReturn(profile);
+        given(mapper.toMinorProfileDto(profile)).willReturn(expected);
 
         ProfileMinorResponseDto actual = profileService.getProfileByUsername("test");
 
         assertNotNull(actual);
         assertEquals(expected, actual);
-        verify(userRepository).findByUsername(userPrincipal.getUsername());
-        verify(mapper).toMinorProfileDto(user);
+        verify(profileProvider).getByUsername("test");
+        verify(mapper).toMinorProfileDto(profile);
     }
 
     @Test
     void getProfileByUsername_Return404_WhenUserNotFound() {
-        User user = new User();
-        user.setUsername("test");
-        user.setRole(Role.USER);
-        UserPrincipal userPrincipal = UserPrincipal.create(user);
-        given(userRepository.findByUsername(userPrincipal.getUsername())).willReturn(Optional.empty());
+        given(profileProvider.getByUsername("test"))
+                .willThrow(new EntityNotFoundException("User with username test not found"));
 
         assertThatThrownBy(() -> profileService.getProfileByUsername("test"))
                 .isInstanceOf(EntityNotFoundException.class)
-                .hasMessage("User with username " + userPrincipal.getUsername() + " not found");
+                .hasMessage("User with username test not found");
 
-        verify(userRepository).findByUsername(userPrincipal.getUsername());
+        verify(profileProvider).getByUsername("test");
         verifyNoInteractions(mapper);
     }
 
