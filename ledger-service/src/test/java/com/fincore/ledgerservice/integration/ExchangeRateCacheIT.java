@@ -30,7 +30,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest
-class RedisCacheIT extends BaseIT {
+class ExchangeRateCacheIT extends BaseIT {
 
     private static final String CACHE_KEY = "fincore:ledger:exchange-rates:snapshot";
     private static final Instant SOURCE_UPDATED_AT = Instant.parse("2026-12-22T19:00:00Z");
