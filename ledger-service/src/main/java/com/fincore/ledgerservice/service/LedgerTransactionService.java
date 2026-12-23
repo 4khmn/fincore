@@ -9,6 +9,7 @@ import com.fincore.ledgerservice.repository.AccountRepository;
 import com.fincore.ledgerservice.repository.LedgerEntryRepository;
 import com.fincore.ledgerservice.repository.LedgerTransactionRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +21,7 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class LedgerTransactionService {
 
     private final LedgerTransactionRepository ledgerTransactionRepository;
@@ -34,12 +36,15 @@ public class LedgerTransactionService {
             LedgerAccountRef accountTo,
             long amountMinor
     ) {
+        log.info("Creating ledger transaction for operationId: {}, type: {}, fromAccountId: {}, toAccountId: {}, amountMinor: {}",
+                operationId, operationType, accountFrom.accountId(), accountTo.accountId(), amountMinor);
         LedgerTransaction transaction = createLedgerTransaction(operationId, operationType);
         transaction = ledgerTransactionRepository.save(transaction);
         LedgerEntry ledgerEntry1 = createLedgerEntry(transaction, accountFrom, -amountMinor);
         LedgerEntry ledgerEntry2 = createLedgerEntry(transaction, accountTo, amountMinor);
         ledgerEntryRepository.saveAll(List.of(ledgerEntry1, ledgerEntry2));
 
+        log.info("Ledger transaction: {} created with entries for operationId: {}", transaction.getId(), operationId);
         return transaction;
     }
 

@@ -9,6 +9,7 @@ import com.fincore.transferservice.dto.ScheduledTransferCommandDto;
 import com.fincore.transferservice.dto.TransferMajorResponseDto;
 import com.fincore.transferservice.entity.ScheduledTransferExecution;
 import com.fincore.transferservice.entity.enums.TransferStatus;
+import com.fincore.transferservice.logging.TraceContext;
 import com.fincore.transferservice.repository.ScheduledTransferExecutionRepository;
 import com.fincore.transferservice.service.TransferService;
 import lombok.RequiredArgsConstructor;
@@ -37,8 +38,9 @@ public class ScheduledTransferConsumer {
     @Transactional
     public void consumeScheduledTransfer(ConsumerRecord<String, String> record) {
         String message = record.value();
+        log.info("Received Kafka message from topic: {}, partition: {}, offset: {}, key: {}, traceId: {}, payload: {}",
+                record.topic(), record.partition(), record.offset(), record.key(), TraceContext.getTraceId(), message);
         try {
-            log.info("Received scheduled transfer command from Kafka: {}", message);
             ScheduledTransferCommandDto command = parseCommand(message);
 
             // Идемпотентность по executionKey: если такой запуск уже обрабатывался, не повторяем перевод
@@ -110,8 +112,8 @@ public class ScheduledTransferConsumer {
                     result.id()
             );
 
-            log.info("Successfully processed scheduled transfer command for executionKey: {}",
-                    command.executionKey());
+            log.info("Successfully processed scheduled transfer command for executionKey: {}, traceId: {}",
+                    command.executionKey(), TraceContext.getTraceId());
         } catch (Exception e) {
             log.error("Failed to process scheduled transfer command: {}", message, e);
             // Пытаемся опубликовать событие о неудаче, чтобы Scheduler мог обновить статус
@@ -132,6 +134,9 @@ public class ScheduledTransferConsumer {
             } catch (Exception ex) {
                 log.error("Failed to parse command for failure notification", ex);
             }
+        } finally {
+            log.info("Finished processing Kafka message from topic: {}, key: {}, traceId: {}",
+                    record.topic(), record.key(), TraceContext.getTraceId());
         }
     }
 

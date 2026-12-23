@@ -43,9 +43,9 @@ public class ProfileControllerImpl implements ProfileController {
 
     @GetMapping("/{username}")
     public ResponseEntity<ProfileMinorResponseDto> getProfileByUsername(@PathVariable("username") String username) {
-        log.info("GET /api/v1/profiles/{} - Fetching minor profile for user: {}", username);
+        log.info("GET /api/v1/profiles/{} - Fetching minor profile for user: {}", username, username);
         ProfileMinorResponseDto profileByUsername = profileService.getProfileByUsername(username);
-        log.info("GET /api/v1/profiles/{} - Minor profile: {} successfully getched", profileByUsername.username());
+        log.info("GET /api/v1/profiles/{} - Minor profile: {} was successfully fetched", username, profileByUsername.username());
         return ResponseEntity.status(200).body(profileByUsername);
     }
 

@@ -6,6 +6,7 @@ import com.fincore.schedulerservice.entity.ScheduledOperation;
 import com.fincore.schedulerservice.entity.enums.ExecutionStatus;
 import com.fincore.schedulerservice.entity.enums.ScheduleStatus;
 import com.fincore.schedulerservice.entity.enums.ScheduleType;
+import com.fincore.schedulerservice.logging.TraceContext;
 import com.fincore.schedulerservice.repository.ScheduledExecutionRepository;
 import com.fincore.schedulerservice.repository.ScheduledOperationRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -17,8 +18,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
-import java.util.Optional;
-import java.util.UUID;
 
 @Slf4j
 @Component
@@ -35,8 +34,9 @@ public class ScheduledTransferResultConsumer {
     @Transactional
     public void consumeTransferResult(ConsumerRecord<String, String> record) {
         String message = record.value();
+        log.info("Received Kafka message from topic: {}, partition: {}, offset: {}, key: {}, traceId: {}, payload: {}",
+                record.topic(), record.partition(), record.offset(), record.key(), TraceContext.getTraceId(), message);
         try {
-            log.info("Received transfer result from Kafka: {}", message);
             ScheduledTransferResultDto result = objectMapper.readValue(message, ScheduledTransferResultDto.class);
 
             String executionKey = result.executionKey();
@@ -74,10 +74,13 @@ public class ScheduledTransferResultConsumer {
                 operationRepository.save(operation);
             }
 
-            log.info("Processed transfer result for executionKey={}: status={}, transferId={}",
-                    executionKey, execution.getStatus(), result.transferId());
+            log.info("Processed transfer result for executionKey={}: status={}, transferId={}, traceId={}",
+                    executionKey, execution.getStatus(), result.transferId(), TraceContext.getTraceId());
         } catch (Exception e) {
             log.error("Failed to process transfer result: {}", message, e);
+        } finally {
+            log.info("Finished processing Kafka message from topic: {}, key: {}, traceId: {}",
+                    record.topic(), record.key(), TraceContext.getTraceId());
         }
     }
 }

@@ -21,6 +21,8 @@ public class ExchangeRateWriter {
 
     @Transactional
     public void saveRates(SourceExchangeRatesResponse sourceResponse) {
+        log.info("Saving exchange rates for base currency: {}, count: {}",
+                sourceResponse.base(), sourceResponse.rates().size());
 
         Instant sourceUpdatedAt = Instant.ofEpochSecond(sourceResponse.timestamp());
 

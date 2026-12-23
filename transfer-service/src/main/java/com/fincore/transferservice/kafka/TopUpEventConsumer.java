@@ -5,6 +5,7 @@ import com.fincore.transferservice.dto.TopUpEventDto;
 import com.fincore.transferservice.entity.Operation;
 import com.fincore.transferservice.entity.enums.OperationStatus;
 import com.fincore.transferservice.entity.enums.OperationType;
+import com.fincore.transferservice.logging.TraceContext;
 import com.fincore.transferservice.repository.OperationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,12 +29,14 @@ public class TopUpEventConsumer {
     @Transactional
     public void consumeTopUpEvent(ConsumerRecord<String, String> record) {
         String message = record.value();
+        log.info("Received Kafka message from topic: {}, partition: {}, offset: {}, key: {}, traceId: {}, payload: {}",
+                record.topic(), record.partition(), record.offset(), record.key(), TraceContext.getTraceId(), message);
         try {
             TopUpEventDto event = objectMapper.readValue(message, TopUpEventDto.class);
-            log.info("Received top-up event for transaction: {}", event.transactionId());
+            log.info("Received top-up event for transaction: {}, traceId: {}", event.transactionId(), TraceContext.getTraceId());
 
             if (operationRepository.findByReferenceId(event.transactionId()).isPresent()) {
-                log.info("Operation for transaction {} already exists", event.transactionId());
+                log.info("Operation for transaction {} already exists, traceId: {}", event.transactionId(), TraceContext.getTraceId());
                 return;
             }
 
@@ -50,9 +53,13 @@ public class TopUpEventConsumer {
                     .build();
 
             operationRepository.save(operation);
-            log.info("Successfully saved top-up operation to operations table");
+            log.info("Successfully saved top-up operation for transaction: {}, traceId: {}",
+                    event.transactionId(), TraceContext.getTraceId());
         } catch (Exception e) {
             log.error("Failed to process top-up kafka message: {}", message, e);
+        } finally {
+            log.info("Finished processing Kafka message from topic: {}, key: {}, traceId: {}",
+                    record.topic(), record.key(), TraceContext.getTraceId());
         }
     }
 }

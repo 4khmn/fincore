@@ -75,7 +75,8 @@ public class AccountControllerImpl implements AccountController {
                 dto,
                 idempotencyKey
         );
-
+        log.info("POST /api/v1/accounts/{}/top-ups - Successfully received Top-up response for account: {} from user: {}",
+                id, response.accountId(), ownerId);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 

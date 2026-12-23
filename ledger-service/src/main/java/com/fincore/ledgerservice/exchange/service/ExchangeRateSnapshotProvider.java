@@ -6,6 +6,7 @@ import com.fincore.ledgerservice.exchange.dto.ExchangeRateSnapshot;
 import com.fincore.ledgerservice.exchange.entity.ExchangeRate;
 import com.fincore.ledgerservice.exchange.repository.ExchangeRateRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Component;
 
@@ -17,6 +18,7 @@ import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class ExchangeRateSnapshotProvider {
 
     private final ExchangeRateRepository exchangeRateRepository;
@@ -38,6 +40,7 @@ public class ExchangeRateSnapshotProvider {
                 .findFirst()
                 .orElse(null);
 
+        log.info("Loaded exchange rate snapshot from database: rates={}, fetchedAt={}", usdRates.size(), fetchedAt);
         return new ExchangeRateSnapshot(usdRates, fetchedAt);
     }
 }

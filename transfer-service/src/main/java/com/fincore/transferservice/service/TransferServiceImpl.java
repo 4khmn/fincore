@@ -57,21 +57,27 @@ public class TransferServiceImpl implements TransferService {
     @Override
     @Transactional(readOnly = true)
     public TransferMajorResponseDto getTransferById(UUID id, UUID currentUserId) {
+        log.info("Fetching transfer: {} for user: {}", id, currentUserId);
         Transfer transfer = transferRepository.findById(id).orElseThrow(
                 () -> new EntityNotFoundException("Transfer with id" + id + " not found.")
         );
         validateReadTransferAccess(transfer, currentUserId);
+        log.info("Successfully fetched transfer: {} for user: {}", id, currentUserId);
         return mapper.toMajorDto(transfer);
     }
 
     @Override
     public TransferMajorResponseDto createTransfer(CreateTransferRequestDto dto, UUID idempotencyKey, UUID ownerId) {
+        log.info("Creating transfer for user: {}, fromAccountId: {}, toAccountId: {}, idempotencyKey: {}",
+                ownerId, dto.fromAccountId(), dto.toAccountId(), idempotencyKey);
         validateCanCreateTransfer(dto, idempotencyKey);
         String requestHash = calculateRequestHash(dto);
         long amountMinor = toMinorUnits(dto.amount());
 
         Optional<TransferMajorResponseDto> existingResponse = findExistingTransfer(ownerId, idempotencyKey, requestHash);
         if (existingResponse.isPresent()) {
+            log.info("Returning existing transfer: {} for idempotencyKey: {}",
+                    existingResponse.get().id(), idempotencyKey);
             return existingResponse.get();
         }
 
@@ -81,8 +87,13 @@ public class TransferServiceImpl implements TransferService {
             Transfer transfer = createPendingTransferWithIdempotency(
                     ownerId, dto, amountMinor, currency, idempotencyKey, requestHash
             );
-            return executeTransferInLedger(transfer, dto, amountMinor, currency);
+            TransferMajorResponseDto result = executeTransferInLedger(transfer, dto, amountMinor, currency);
+            log.info("Transfer: {} processed for user: {}, status: {}",
+                    result.id(), ownerId, result.status());
+            return result;
         } catch (DataIntegrityViolationException ex) {
+            log.warn("Concurrent transfer creation detected for idempotencyKey: {}, returning existing transfer",
+                    idempotencyKey);
             return findExistingTransfer(ownerId, idempotencyKey, requestHash)
                     .orElseThrow(() -> ex);
         }
@@ -142,12 +153,14 @@ public class TransferServiceImpl implements TransferService {
             );
 
             if (execResponse.getSuccess()) {
+                log.info("Ledger completed transfer: {}", transfer.getId());
                 return markCompleted(transfer);
             }
 
             String errorMessage = execResponse.getErrorMessage().isBlank()
                     ? "Transfer rejected by ledger"
                     : execResponse.getErrorMessage();
+            log.warn("Ledger rejected transfer: {}, reason: {}", transfer.getId(), errorMessage);
             markFailed(transfer, errorMessage);
             throw new TransferRejectedException(errorMessage);
         } catch (StatusRuntimeException ex) {

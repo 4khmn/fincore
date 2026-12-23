@@ -29,14 +29,19 @@ public class ExchangeRateServiceImpl implements ExchangeRateService {
     @Override
     @CacheEvict(cacheNames = CacheNames.EXCHANGE_RATES, key = "'snapshot'")
     public void updateRates() {
+        log.info("Updating exchange rates from external provider, base: USD");
         SourceExchangeRatesResponse sourceResponse = exchangeRateClient.getLatestRates("USD");
+        log.info("Received exchange rates from external provider: base={}, timestamp={}, count={}",
+                sourceResponse.base(), sourceResponse.timestamp(), sourceResponse.rates().size());
 
         exchangeRateWriter.saveRates(sourceResponse);
+        log.info("Exchange rates update completed successfully, count={}", sourceResponse.rates().size());
     }
 
     @Override
     @CacheEvict(cacheNames = CacheNames.EXCHANGE_RATES, key = "'snapshot'")
     public void initializeRates() {
+        log.info("Initializing exchange rates");
         updateRates();
     }
 

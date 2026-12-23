@@ -45,6 +45,7 @@ public class AvatarServiceImpl implements AvatarService {
 
     @Override
     public String saveAvatar(MultipartFile file, UUID userId) {
+        log.info("Saving avatar for user: {}, filename: {}", userId, file.getOriginalFilename());
         validateFile(file);
 
         String filename = userId + "_" + UUID.randomUUID() + "_" + sanitizeFilename(file.getOriginalFilename());
@@ -56,6 +57,7 @@ public class AvatarServiceImpl implements AvatarService {
             throw new AvatarStorageException("Failed to save avatar file", e);
         }
 
+        log.info("Avatar saved for user: {} as: {}", userId, filename);
         return properties.getBaseUrl() + "/api/v1/avatars/" + filename;
     }
 
@@ -70,9 +72,11 @@ public class AvatarServiceImpl implements AvatarService {
             return;
         }
 
+        log.info("Deleting avatar file: {}", filename);
         Path filePath = Paths.get(properties.getUploadDir(), filename);
         try {
             Files.deleteIfExists(filePath);
+            log.info("Avatar file processed for deletion: {}", filename);
         } catch (IOException e) {
             log.warn("Failed to delete avatar file: {}", filename, e);
         }
@@ -80,6 +84,7 @@ public class AvatarServiceImpl implements AvatarService {
 
     @Override
     public ResponseEntity<Resource> getAvatar(String filename) {
+        log.info("Fetching avatar file: {}", filename);
         if (properties.getUploadDir() == null) {
             throw new AvatarStorageException("Cannot get this resource for now");
         }
@@ -102,10 +107,12 @@ public class AvatarServiceImpl implements AvatarService {
             mediaType = MediaType.APPLICATION_OCTET_STREAM;
         }
 
-        return ResponseEntity.ok()
+        ResponseEntity<Resource> response = ResponseEntity.ok()
                 .contentType(mediaType)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + filename + "\"")
                 .body(resource);
+        log.info("Avatar file successfully served: {}", filename);
+        return response;
     }
 
     private void validateFile(MultipartFile file) {

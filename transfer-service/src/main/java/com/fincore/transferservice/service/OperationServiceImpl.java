@@ -26,13 +26,18 @@ public class OperationServiceImpl implements OperationService {
     @Override
     @Transactional(readOnly = true)
     public Page<OperationResponseDto> getUserOperations(UUID userId, Pageable pageable) {
+        log.info("Fetching operations for user: {}", userId);
         List<UUID> accountIds = ledgerGrpcClient.getAccountsByOwner(userId);
+        log.info("Fetched {} account(s) for user: {}", accountIds.size(), userId);
 
         if (accountIds.isEmpty()) {
             return Page.empty(pageable);
         }
 
-        return operationRepository.findBySenderAccountIdInOrReceiverAccountIdIn(accountIds, accountIds, pageable)
+        Page<OperationResponseDto> operations = operationRepository
+                .findBySenderAccountIdInOrReceiverAccountIdIn(accountIds, accountIds, pageable)
                 .map(operationMapper::toDto);
+        log.info("Successfully fetched {} operation(s) for user: {}", operations.getTotalElements(), userId);
+        return operations;
     }
 }

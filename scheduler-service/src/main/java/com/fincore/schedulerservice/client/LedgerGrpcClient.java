@@ -47,6 +47,8 @@ public class LedgerGrpcClient {
 
 
     public void checkAccounts(UUID fromAccountId, UUID toAccountId, UUID ownerUserId, String currency) {
+        log.info("Calling Ledger gRPC checkAccounts: fromAccountId={}, toAccountId={}, ownerUserId={}, currency={}",
+                fromAccountId, toAccountId, ownerUserId, currency);
         CheckAccountsRequest request = CheckAccountsRequest.newBuilder()
                 .setFromAccountId(fromAccountId.toString())
                 .setToAccountId(toAccountId.toString())

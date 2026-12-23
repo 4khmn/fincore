@@ -64,6 +64,7 @@ public class AccountServiceImpl implements AccountService {
     @Override
     @Transactional
     public AccountResponseDto createAccount(AccountCreateDto accountCreateDto, UUID ownerId) {
+        log.info("Creating account for user: {}, currency: {}", ownerId, accountCreateDto.accountCurrency());
         validateAccountCreation(ownerId);
 
         Account account = mapper.toEntity(accountCreateDto);
@@ -72,7 +73,7 @@ public class AccountServiceImpl implements AccountService {
         account.setCreatedAt(LocalDateTime.now());
         Account saved = accountRepository.save(account);
 
-
+        log.info("Account: {} was successfully created for user: {}", saved.getId(), ownerId);
         return mapper.toDto(saved);
     }
 
@@ -80,24 +81,30 @@ public class AccountServiceImpl implements AccountService {
     @Override
     @Transactional(readOnly = true)
     public List<AccountResponseDto> getAllAccountsByUser(UUID ownerId) {
+        log.info("Fetching accounts for user: {}", ownerId);
         List<Account> accounts = accountRepository.findByOwnerUserId(ownerId);
 
-        return accounts.stream().map(mapper::toDto).toList();
+        List<AccountResponseDto> result = accounts.stream().map(mapper::toDto).toList();
+        log.info("Successfully fetched {} account(s) for user: {}", result.size(), ownerId);
+        return result;
     }
 
     @Override
     @Transactional(readOnly = true)
     public AccountResponseDto getAccountById(UUID accountId, UUID ownerId) {
+        log.info("Fetching account: {} for user: {}", accountId, ownerId);
         Account account = accountRepository.findByIdAndOwnerUserId(accountId, ownerId).orElseThrow(
                 () -> new EntityNotFoundException("Account with id: " + accountId + " with user: " + ownerId + " not found")
         );
 
+        log.info("Successfully fetched account: {} for user: {}", accountId, ownerId);
         return  mapper.toDto(account);
     }
 
     @Override
     @Transactional
     public TopUpResponseDto topUp(UUID accountId, UUID ownerId, TopUpRequestDto dto, UUID idempotencyKey) {
+        log.info("Top-up request for account: {}, user: {}, idempotencyKey: {}", accountId, ownerId, idempotencyKey);
 
         long needToAddAmountMinor = toMinorUnits(dto.amount());
         validateTopUpAmountMinor(needToAddAmountMinor);
@@ -112,6 +119,7 @@ public class AccountServiceImpl implements AccountService {
             IdempotencyRecord record = existingRecord.get();
 
             validateIdempotencyRecordHasSameHash(record, requestHash);
+            log.info("Returning existing response for idempotencyKey: {}, transaction: {}", idempotencyKey, record.getTransaction().getId());
             return buildTopUpResponseDto(record.getTransaction(), dto.amount(), account);
         }
 
@@ -152,6 +160,7 @@ public class AccountServiceImpl implements AccountService {
 
         saveTopUpOutboxEvent(transaction, account, needToAddAmountMinor, now);
 
+        log.info("Top-up completed for account: {}, user: {}, transaction: {}", accountId, ownerId, transaction.getId());
         return buildTopUpResponseDto(transaction, dto.amount(), account);
     }
 
@@ -176,6 +185,8 @@ public class AccountServiceImpl implements AccountService {
                     .processed(false)
                     .build();
             outboxEventRepository.save(outboxEvent);
+            log.info("Created top-up outbox event for aggregateId: {}, transaction: {}, traceId: {}",
+                    account.getId(), transaction.getId(), TraceContext.getTraceId());
         } catch (Exception e) {
             log.error("Failed to create outbox event for top-up", e);
             throw new RuntimeException("Failed to create outbox event", e);
@@ -185,6 +196,7 @@ public class AccountServiceImpl implements AccountService {
     @Override
     @Transactional(readOnly = true)
     public SummaryBalancesDto getSummaryBalance(UUID ownerId, Currency currency) {
+        log.info("Calculating summary balance for user: {}, currency: {}", ownerId, currency);
         List<AccountResponseDto> accounts = getAllAccountsByUser(ownerId);
 
 
@@ -193,11 +205,14 @@ public class AccountServiceImpl implements AccountService {
             BigDecimal convertedCurrency = exchangeRateService.getExchangeRate(account.currency(), currency);
             summaryBalance = summaryBalance.add(convertedCurrency.multiply(account.balance()));
         }
-        return new SummaryBalancesDto(
+        SummaryBalancesDto result = new SummaryBalancesDto(
                 currency,
                 summaryBalance.setScale(2, RoundingMode.DOWN),
                 exchangeRateService.getLastUpdated()
         );
+        log.info("Summary balance calculated for user: {}, currency: {}, value: {}",
+                ownerId, currency, result.balance());
+        return result;
     }
 
 

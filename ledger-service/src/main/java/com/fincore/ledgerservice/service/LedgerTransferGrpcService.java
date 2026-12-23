@@ -55,6 +55,7 @@ public class LedgerTransferGrpcService extends LedgerGrpcServiceGrpc.LedgerGrpcS
 
         responseObserver.onNext(response);
         responseObserver.onCompleted();
+        log.info("gRPC checkAccounts completed for fromAccountId={}, toAccountId={}", fromId, toId);
     }
 
     @Override
@@ -83,6 +84,7 @@ public class LedgerTransferGrpcService extends LedgerGrpcServiceGrpc.LedgerGrpcS
 
         responseObserver.onNext(response);
         responseObserver.onCompleted();
+        log.info("gRPC getAccountsByOwner completed for userId={}, accounts={}", userId, snapshots.size());
     }
 
     @Override
@@ -103,6 +105,8 @@ public class LedgerTransferGrpcService extends LedgerGrpcServiceGrpc.LedgerGrpcS
 
             Optional<Boolean> alreadyProcessed = checkExistingTransaction(operationId);
             if (alreadyProcessed.isPresent()) {
+                log.info("gRPC executeTransfer found already processed transaction, operationId={}, success={}",
+                        operationId, alreadyProcessed.get());
                 sendResponse(responseObserver, alreadyProcessed.get(), "");
                 return;
             }
@@ -123,6 +127,7 @@ public class LedgerTransferGrpcService extends LedgerGrpcServiceGrpc.LedgerGrpcS
             );
 
             sendResponse(responseObserver, true, "");
+            log.info("gRPC executeTransfer completed successfully, operationId={}", operationId);
         } catch (LedgerExecutionException ex) {
             log.warn("Transfer rejected for operationId={}: {}", operationId, ex.getMessage());
             sendResponse(responseObserver, false, ex.getMessage());

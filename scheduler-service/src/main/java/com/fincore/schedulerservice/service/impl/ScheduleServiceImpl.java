@@ -109,7 +109,9 @@ public class ScheduleServiceImpl implements ScheduleService {
 
         Page<ScheduledOperation> operations = operationRepository.findAllByFilters(
                 ownerId, status, scheduleType, pageable);
-        return operations.map(scheduleMapper::toShortDto);
+        Page<ScheduleShortResponseDto> result = operations.map(scheduleMapper::toShortDto);
+        log.info("Successfully fetched {} schedule(s) for user: {}", result.getTotalElements(), ownerId);
+        return result;
     }
 
     @Override
@@ -117,6 +119,7 @@ public class ScheduleServiceImpl implements ScheduleService {
     public ScheduleResponseDto getScheduleById(UUID scheduleId, UUID ownerId) {
         log.info("Fetching schedule by id: {} for user: {}", scheduleId, ownerId);
         ScheduledOperation operation = findOperationOrThrow(scheduleId, ownerId);
+        log.info("Successfully fetched schedule: {} for user: {}", scheduleId, ownerId);
         return scheduleMapper.toDto(operation);
     }
 
@@ -165,8 +168,12 @@ public class ScheduleServiceImpl implements ScheduleService {
         log.info("Fetching executions for schedule: {} and user: {}", scheduleId, ownerId);
         findOperationOrThrow(scheduleId, ownerId);
 
-        return executionRepository.findAllByScheduledOperationId(scheduleId, pageable)
+        Page<ExecutionResponseDto> result = executionRepository
+                .findAllByScheduledOperationId(scheduleId, pageable)
                 .map(executionMapper::toDto);
+        log.info("Successfully fetched {} execution(s) for schedule: {} and user: {}",
+                result.getTotalElements(), scheduleId, ownerId);
+        return result;
     }
 
     private ScheduledOperation findOperationOrThrow(UUID scheduleId, UUID ownerId) {

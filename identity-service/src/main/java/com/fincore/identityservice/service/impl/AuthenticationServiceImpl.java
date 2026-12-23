@@ -13,6 +13,7 @@ import com.fincore.identityservice.security.JwtService;
 import com.fincore.identityservice.security.UserPrincipal;
 import com.fincore.identityservice.service.AuthenticationService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,6 +24,7 @@ import java.time.LocalDateTime;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AuthenticationServiceImpl implements AuthenticationService {
 
     private final UserRepository userRepository;
@@ -33,6 +35,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
 
     @Transactional
     public RegisterResponseDto register(RegisterRequestDto requestDto) {
+        log.info("Registering user with username: {}", requestDto.username());
         if (userRepository.existsByUsername(requestDto.username())) {
             throw new AlreadyExistsException("Username is already in use");
         }
@@ -46,11 +49,13 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         profile.setUser(user);
         user.setCreatedAt(LocalDateTime.now());
         User savedUser = userRepository.save(user);
+        log.info("User with username: {} was successfully registered with id: {}", savedUser.getUsername(), savedUser.getId());
         return authenticationMapper.toRegisterResponseDto(savedUser);
     }
 
     @Transactional(readOnly = true)
     public LoginResponseDto login(LoginRequestDto requestDto) {
+        log.info("Authenticating user with username: {}", requestDto.username());
         authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(requestDto.username(), requestDto.password())
         );
@@ -60,6 +65,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
 
         UserPrincipal userPrincipal = UserPrincipal.create(user);
         String token = jwtService.generateToken(userPrincipal);
+        log.info("User with username: {} was successfully authenticated with id: {}", user.getUsername(), user.getId());
 
         return new LoginResponseDto(token);
     }

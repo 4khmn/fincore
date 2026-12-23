@@ -106,6 +106,8 @@ public class ScheduledTransferJob implements Job {
                         .spanId(TraceContext.getSpanId())
                         .build();
                 outboxEventRepository.save(outboxEvent);
+                log.info("Created outbox event for executionId: {}, scheduleId: {}, traceId: {}",
+                        executionId, scheduleId, TraceContext.getTraceId());
 
             } catch (Exception e) {
                 log.error("Failed to serialize outbox payload for executionId: {}", executionId, e);

@@ -32,15 +32,20 @@ public class OutboxScheduler {
             return;
         }
 
+        log.info("Processing {} unprocessed outbox event(s) for topic: {}", events.size(), TOP_UP_TOPIC);
         String fallbackTraceId = TraceContext.getTraceId();
         String fallbackSpanId = TraceContext.getSpanId();
 
         for (OutboxEvent event : events) {
             try {
                 applyEventTrace(event, fallbackTraceId, fallbackSpanId);
+                log.info("Publishing outbox event id: {} to topic: {}, aggregateId: {}, traceId: {}",
+                        event.getId(), TOP_UP_TOPIC, event.getAggregateId(), TraceContext.getTraceId());
                 KafkaTraceUtils.sendWithTrace(kafkaTemplate, TOP_UP_TOPIC, event.getAggregateId(), event.getPayload());
                 event.setProcessed(true);
                 outboxEventRepository.saveAndFlush(event);
+                log.info("Successfully processed outbox event id: {} for topic: {}, traceId: {}",
+                        event.getId(), TOP_UP_TOPIC, TraceContext.getTraceId());
             } catch (Exception e) {
                 log.error("Failed to send outbox event id: {}", event.getId(), e);
             }

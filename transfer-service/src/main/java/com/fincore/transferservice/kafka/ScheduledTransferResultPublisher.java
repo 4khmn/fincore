@@ -49,10 +49,11 @@ public class ScheduledTransferResultPublisher {
 
         try {
             KafkaTraceUtils.sendWithTrace(kafkaTemplate, TOPIC, executionKey, dto);
-            log.info("Published scheduled transfer result to {}: executionKey={}, status={}, transferId={}",
-                    TOPIC, executionKey, status, transferId);
+            log.info("Published scheduled transfer result to {}: executionKey={}, status={}, transferId={}, traceId={}",
+                    TOPIC, executionKey, status, transferId, TraceContext.getTraceId());
         } catch (Exception e) {
-            log.error("Failed to publish scheduled transfer result for executionKey: {}", executionKey, e);
+            log.error("Failed to publish scheduled transfer result for executionKey={}, traceId={}: {}",
+                    executionKey, TraceContext.getTraceId(), e.getMessage(), e);
         }
     }
 }

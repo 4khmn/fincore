@@ -10,6 +10,7 @@ import com.fincore.ledger.grpc.v1.LedgerGrpcServiceGrpc;
 import com.fincore.transferservice.logging.TraceContext;
 import io.grpc.Metadata;
 import io.grpc.stub.MetadataUtils;
+import lombok.extern.slf4j.Slf4j;
 import net.devh.boot.grpc.client.inject.GrpcClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -20,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 @Component
+@Slf4j
 public class LedgerGrpcClient {
 
     @GrpcClient("ledger-service")
@@ -46,14 +48,19 @@ public class LedgerGrpcClient {
     }
 
     public CheckAccountsResponse checkAccounts(UUID fromAccountId, UUID toAccountId) {
+        log.info("Calling Ledger gRPC checkAccounts: fromAccountId={}, toAccountId={}",
+                fromAccountId, toAccountId);
         CheckAccountsRequest request = CheckAccountsRequest.newBuilder()
                 .setFromAccountId(fromAccountId.toString())
                 .setToAccountId(toAccountId.toString())
                 .build();
 
-        return withTrace()
+        CheckAccountsResponse response = withTrace()
                 .withDeadlineAfter(deadlineMs, TimeUnit.MILLISECONDS)
                 .checkAccounts(request);
+        log.info("Ledger gRPC checkAccounts completed: fromAccountId={}, toAccountId={}, found={}",
+                fromAccountId, toAccountId, response.getFromAccount().getExists() && response.getToAccount().getExists());
+        return response;
     }
 
     public ExecuteTransferResponse executeTransfer(
@@ -63,6 +70,8 @@ public class LedgerGrpcClient {
             long amountMinor,
             String currency
     ) {
+        log.info("Calling Ledger gRPC executeTransfer: operationId={}, fromAccountId={}, toAccountId={}, amountMinor={}, currency={}",
+                operationId, fromAccountId, toAccountId, amountMinor, currency);
         ExecuteTransferRequest request = ExecuteTransferRequest.newBuilder()
                 .setOperationId(operationId.toString())
                 .setFromAccountId(fromAccountId.toString())
@@ -71,12 +80,16 @@ public class LedgerGrpcClient {
                 .setCurrency(currency)
                 .build();
 
-        return withTrace()
+        ExecuteTransferResponse response = withTrace()
                 .withDeadlineAfter(deadlineMs, TimeUnit.MILLISECONDS)
                 .executeTransfer(request);
+        log.info("Ledger gRPC executeTransfer completed: operationId={}, success={}, error={}",
+                operationId, response.getSuccess(), response.getErrorMessage());
+        return response;
     }
 
     public List<UUID> getAccountsByOwner(UUID userId) {
+        log.info("Calling Ledger gRPC getAccountsByOwner: userId={}", userId);
         GetAccountsByOwnerRequest request = GetAccountsByOwnerRequest.newBuilder()
                 .setUserId(userId.toString())
                 .build();
@@ -85,8 +98,10 @@ public class LedgerGrpcClient {
                 .withDeadlineAfter(deadlineMs, TimeUnit.MILLISECONDS)
                 .getAccountsByOwner(request);
 
-        return response.getAccountsList().stream()
+        List<UUID> accountIds = response.getAccountsList().stream()
                 .map(account -> UUID.fromString(account.getAccountId()))
                 .collect(Collectors.toList());
+        log.info("Ledger gRPC getAccountsByOwner completed: userId={}, accounts={}", userId, accountIds.size());
+        return accountIds;
     }
 }

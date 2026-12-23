@@ -35,6 +35,7 @@ public class OutboxPublisher {
             return;
         }
 
+        log.info("Processing {} unpublished outbox event(s) for topic: {}", events.size(), TOPIC);
         String fallbackTraceId = TraceContext.getTraceId();
         String fallbackSpanId = TraceContext.getSpanId();
 
@@ -48,7 +49,8 @@ public class OutboxPublisher {
                 KafkaTraceUtils.sendWithTrace(kafkaTemplate, TOPIC, event.getAggregateId().toString(), payload).get();
                 event.setPublishedAt(OffsetDateTime.now());
                 outboxEventRepository.saveAndFlush(event);
-                log.info("Successfully published outbox event id: {} to topic: {}", event.getId(), TOPIC);
+                log.info("Successfully published outbox event id: {} to topic: {}, executionId: {}, traceId: {}",
+                        event.getId(), TOPIC, event.getAggregateId(), TraceContext.getTraceId());
             } catch (Exception e) {
                 log.error("Failed to publish outbox event id: {}", event.getId(), e);
                 break;
