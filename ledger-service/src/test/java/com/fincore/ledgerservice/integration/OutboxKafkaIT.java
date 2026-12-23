@@ -44,17 +44,25 @@ class OutboxKafkaIT extends BaseIT {
     void topUpOutboxEvent_shouldBePublishedToKafka() throws Exception {
         UUID ownerId = UUID.randomUUID();
         AccountResponseDto account = accountService.createAccount(new AccountCreateDto(Currency.RUB), ownerId);
-        TopUpResponseDto topUp = accountService.topUp(
-                account.id(),
-                ownerId,
-                new TopUpRequestDto("100.00"),
-                UUID.randomUUID()
-        );
 
         String traceId = "ledger-trace-id";
         String spanId = "ledger-span-id";
+        TopUpResponseDto topUp;
         TraceContext.putTraceId(traceId);
         TraceContext.putSpanId(spanId);
+        try {
+            topUp = accountService.topUp(
+                    account.id(),
+                    ownerId,
+                    new TopUpRequestDto("100.00"),
+                    UUID.randomUUID()
+            );
+        } finally {
+            TraceContext.clear();
+        }
+
+        TraceContext.putTraceId("scheduler-trace-id");
+        TraceContext.putSpanId("scheduler-span-id");
         try {
             outboxScheduler.processOutboxEvents();
         } finally {

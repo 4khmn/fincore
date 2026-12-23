@@ -60,6 +60,8 @@
 | aggregate_id | UUID | NOT NULL | Идентификатор выполнения (`execution.id`) |
 | event_type | VARCHAR(100) | NOT NULL | Тип события (`ExecuteScheduledTransferCommand`) |
 | payload | JSONB | NOT NULL | Содержимое события |
+| trace_id | VARCHAR(64) | NULL | TraceId запуска для сквозной трассировки |
+| span_id | VARCHAR(64) | NULL | SpanId запуска для сквозной трассировки |
 | created_at | TIMESTAMPTZ | NOT NULL | Дата создания |
 | published_at | TIMESTAMPTZ | NULL | Дата публикации |
 

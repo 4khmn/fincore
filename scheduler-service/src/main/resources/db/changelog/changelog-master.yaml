@@ -5,4 +5,6 @@ databaseChangeLog:
       file: db/changelog/sql/002-add-quartz-tables.sql
   - include:
       file: db/changelog/sql/003-add-indexes.sql
+  - include:
+      file: db/changelog/sql/004-add-outbox-trace-context.sql
 

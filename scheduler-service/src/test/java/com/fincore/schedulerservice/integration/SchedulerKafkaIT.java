@@ -110,17 +110,19 @@ class SchedulerKafkaIT extends BaseIT {
                 10_000L,
                 "RUB"
         );
+        String traceId = "scheduler-trace-id";
+        String spanId = "scheduler-span-id";
         OutboxEvent event = outboxEventRepository.save(OutboxEvent.builder()
                 .id(UUID.randomUUID())
                 .aggregateId(executionId)
                 .eventType("ExecuteScheduledTransferCommand")
                 .payload(objectMapper.writeValueAsString(command))
+                .traceId(traceId)
+                .spanId(spanId)
                 .build());
 
-        String traceId = "scheduler-trace-id";
-        String spanId = "scheduler-span-id";
-        TraceContext.putTraceId(traceId);
-        TraceContext.putSpanId(spanId);
+        TraceContext.putTraceId("publisher-trace-id");
+        TraceContext.putSpanId("publisher-span-id");
         try {
             outboxPublisher.publishEvents();
         } finally {

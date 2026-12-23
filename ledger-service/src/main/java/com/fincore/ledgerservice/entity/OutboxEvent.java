@@ -36,6 +36,12 @@ public class OutboxEvent {
     @Builder.Default
     private boolean processed = false;
 
+    @Column(name = "trace_id", length = 64)
+    private String traceId;
+
+    @Column(name = "span_id", length = 64)
+    private String spanId;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

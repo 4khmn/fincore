@@ -22,6 +22,7 @@ import com.fincore.ledgerservice.entity.enums.LedgerTransactionStatus;
 import com.fincore.ledgerservice.exception.AccountCreationException;
 import com.fincore.ledgerservice.exception.MissMatchIdempotencyKeyException;
 import com.fincore.ledgerservice.exchange.service.ExchangeRateService;
+import com.fincore.ledgerservice.logging.TraceContext;
 import com.fincore.ledgerservice.mapper.AccountMapper;
 import com.fincore.ledgerservice.repository.AccountBalanceRepository;
 import com.fincore.ledgerservice.repository.AccountRepository;
@@ -248,7 +249,14 @@ class AccountServiceTest {
                 eq(5025L)
         )).thenReturn(tx);
 
-        TopUpResponseDto response = accountService.topUp(accountId, ownerId, requestDto, idempotencyKey);
+        TopUpResponseDto response;
+        TraceContext.putTraceId("top-up-trace-id");
+        TraceContext.putSpanId("top-up-span-id");
+        try {
+            response = accountService.topUp(accountId, ownerId, requestDto, idempotencyKey);
+        } finally {
+            TraceContext.clear();
+        }
 
         assertThat(response.transactionId()).isEqualTo(txId);
         assertThat(response.accountId()).isEqualTo(accountId);
@@ -267,6 +275,8 @@ class AccountServiceTest {
         assertThat(savedOutbox.getAggregateType()).isEqualTo("ACCOUNT");
         assertThat(savedOutbox.getAggregateId()).isEqualTo(accountId.toString());
         assertThat(savedOutbox.getEventType()).isEqualTo("TOP_UP");
+        assertThat(savedOutbox.getTraceId()).isEqualTo("top-up-trace-id");
+        assertThat(savedOutbox.getSpanId()).isEqualTo("top-up-span-id");
         assertThat(savedOutbox.isProcessed()).isFalse();
 
         ArgumentCaptor<IdempotencyRecord> idemCaptor = ArgumentCaptor.forClass(IdempotencyRecord.class);
