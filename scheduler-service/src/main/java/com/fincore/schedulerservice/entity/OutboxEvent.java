@@ -33,6 +33,12 @@ public class OutboxEvent {
     @Column(name = "payload", nullable = false)
     private String payload;
 
+    @Column(name = "trace_id", length = 64, updatable = false)
+    private String traceId;
+
+    @Column(name = "span_id", length = 64, updatable = false)
+    private String spanId;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

@@ -102,6 +102,8 @@ public class ScheduledTransferJob implements Job {
                         .aggregateId(executionId)
                         .eventType("ExecuteScheduledTransferCommand")
                         .payload(payloadJson)
+                        .traceId(TraceContext.getTraceId())
+                        .spanId(TraceContext.getSpanId())
                         .build();
                 outboxEventRepository.save(outboxEvent);
 

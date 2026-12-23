@@ -21,6 +21,7 @@ import com.fincore.ledgerservice.entity.enums.LedgerTransactionOperationType;
 import com.fincore.ledgerservice.exception.AccountCreationException;
 import com.fincore.ledgerservice.exception.MissMatchIdempotencyKeyException;
 import com.fincore.ledgerservice.exchange.service.ExchangeRateService;
+import com.fincore.ledgerservice.logging.TraceContext;
 import com.fincore.ledgerservice.mapper.AccountMapper;
 import com.fincore.ledgerservice.repository.AccountRepository;
 import com.fincore.ledgerservice.repository.IdempotencyRecordRepository;
@@ -170,6 +171,8 @@ public class AccountServiceImpl implements AccountService {
                     .aggregateId(account.getId().toString())
                     .eventType("TOP_UP")
                     .payload(payload)
+                    .traceId(TraceContext.getTraceId())
+                    .spanId(TraceContext.getSpanId())
                     .processed(false)
                     .build();
             outboxEventRepository.save(outboxEvent);

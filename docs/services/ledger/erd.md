@@ -59,5 +59,7 @@
 | aggregate_id | VARCHAR(255) | NOT NULL | ID счета |
 | event_type | VARCHAR(255) | NOT NULL | TOP_UP |
 | payload | TEXT | NOT NULL | JSON с данными события |
+| trace_id | VARCHAR(64) | NULL | TraceId исходного запроса для сквозной трассировки |
+| span_id | VARCHAR(64) | NULL | SpanId исходного запроса для сквозной трассировки |
 | processed | BOOLEAN | NOT NULL | Статус обработки |
 | created_at | TIMESTAMP | NOT NULL | Дата создания |
