@@ -64,6 +64,81 @@ infrastructure:
         memory: 1Gi
 
 
+# -----------------------------------------------------------------------------
+# Ingress: единая точка входа снаружи (вместо NodePort у api-gateway).
+# Требует установленного ingress-контроллера (инструкция в k8s/README.md).
+# Маршруты: /api -> api-gateway, /grafana -> Grafana, /prometheus -> Prometheus,
+# /kibana -> Kibana.
+# -----------------------------------------------------------------------------
+ingress:
+  enabled: true
+  className: nginx
+  # Пустой host = принимать запросы на любой хост (в т.ч. http://localhost).
+  host: ""
+
+# -----------------------------------------------------------------------------
+# Мониторинг: Prometheus + Grafana.
+# -----------------------------------------------------------------------------
+monitoring:
+  prometheus:
+    enabled: true
+    image: prom/prometheus:v2.55.0
+    scrapeInterval: 15s
+    storage: 1Gi
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
+
+  grafana:
+    enabled: true
+    image: grafana/grafana-oss:12.1.0
+    storage: 1Gi
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
+
+# -----------------------------------------------------------------------------
+# Логирование (ELK): Elasticsearch + Kibana + Filebeat.
+# -----------------------------------------------------------------------------
+logging:
+  elasticsearch:
+    enabled: true
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.0
+    javaOpts: "-Xms512m -Xmx512m"
+    storage: 2Gi
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        memory: 1536Mi
+
+  kibana:
+    enabled: true
+    image: docker.elastic.co/kibana/kibana:8.15.0
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 1Gi
+
+  filebeat:
+    enabled: true
+    image: docker.elastic.co/beats/filebeat:8.15.0
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
+
 services:
   api-gateway:
     enabled: true
@@ -75,8 +150,7 @@ services:
       http: 8080
       management: 8090
     service:
-      type: NodePort
-      nodePort: 30080
+      type: ClusterIP
     env:
       SERVER_PORT: "8080"
       RATELIMIT_ENABLED: "true"

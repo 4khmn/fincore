@@ -1,0 +1,84 @@
+{{- if .Values.logging.kibana.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: kibana
+  labels:
+    {{- include "fincore.labels" . | nindent 4 }}
+    app.kubernetes.io/name: kibana
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: kibana
+  ports:
+    - name: http
+      port: 5601
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kibana
+  labels:
+    {{- include "fincore.labels" . | nindent 4 }}
+    app.kubernetes.io/name: kibana
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kibana
+  template:
+    metadata:
+      labels:
+        {{- include "fincore.labels" . | nindent 8 }}
+        app.kubernetes.io/name: kibana
+    spec:
+      initContainers:
+        - name: wait-for-elasticsearch
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - until wget -q -O- http://elasticsearch:9200 >/dev/null 2>&1; do echo "waiting for elasticsearch"; sleep 3; done
+      containers:
+        - name: kibana
+          image: {{ .Values.logging.kibana.image }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          env:
+            - name: ELASTICSEARCH_HOSTS
+              value: http://elasticsearch:9200
+            - name: XPACK_SECURITY_ENABLED
+              value: "false"
+            - name: SERVER_PORT
+              value: "5601"
+            # Kibana за Ingress по пути /kibana: Ingress передаёт путь целиком,
+            # а Kibana сама снимает basePath (rewriteBasePath=true).
+            - name: SERVER_BASEPATH
+              value: /kibana
+            - name: SERVER_REWRITEBASEPATH
+              value: "true"
+          ports:
+            - name: http
+              containerPort: 5601
+          startupProbe:
+            httpGet:
+              path: /kibana/api/status
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /kibana/api/status
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /kibana/api/status
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.logging.kibana.resources | nindent 12 }}
+{{- end }}

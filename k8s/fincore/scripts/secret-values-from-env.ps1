@@ -11,7 +11,7 @@ if (-not (Test-Path $EnvFile)) {
     throw "Env file not found: $EnvFile"
 }
 
-$wanted = @("POSTGRES_USER", "POSTGRES_PASSWORD", "JWT_SECRET")
+$wanted = @("POSTGRES_USER", "POSTGRES_PASSWORD", "JWT_SECRET", "GF_SECURITY_ADMIN_USER", "GF_SECURITY_ADMIN_PASSWORD")
 $values = @{}
 
 Get-Content $EnvFile | ForEach-Object {
