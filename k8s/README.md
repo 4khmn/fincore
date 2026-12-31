@@ -166,6 +166,56 @@ index pattern `fincore-logs-*`, time field `@timestamp`.
 Filebeat собирает логи 5 сервисов (не инфраструктуры), кладёт в индекс
 `fincore-logs-YYYY.MM.DD`.
 
+### 3.3. Ежедневный цикл разработки в Kubernetes
+
+Короткий путь — скрипт-помощник `k8s/scripts/redeploy.ps1`:
+
+```powershell
+# Поменяли код одного сервиса — собрать образ и перезапустить только его
+.\k8s\scripts\redeploy.ps1 identity-service
+
+# Поменяли код в нескольких/всех сервисах
+.\k8s\scripts\redeploy.ps1
+
+# Поменяли шаблоны чарта или values*.yaml — применить через helm
+.\k8s\scripts\redeploy.ps1 -HelmOnly
+```
+
+Под капотом обычные команды:
+
+```powershell
+# 1. Пересобрать локальный образ (тег тот же: fincore-identity-service:latest)
+docker build -f identity-service\Dockerfile -t fincore-identity-service:latest .
+
+# 2. Перезапустить Deployment (kubelet возьмёт свежий локальный образ,
+#    т.к. imagePullPolicy: IfNotPresent)
+kubectl rollout restart deploy/identity-service -n fincore
+kubectl rollout status deploy/identity-service -n fincore
+
+# 3. Смотреть логи
+kubectl logs -n fincore deploy/identity-service -f
+```
+
+Важно: после `docker build` с тем же тегом `latest` просто `helm upgrade` поды не
+перезапустит — нужен `kubectl rollout restart`. Если меняли чарт/values — наоборот,
+нужен `helm upgrade` (`-HelmOnly`).
+
+Kubernetes и Docker Compose — альтернативы для локального запуска, одновременно
+их держать не нужно (особенно тяжело с ELK). Compose удобен для быстрой разработки
+приложения без инфраструктурных задач, Kubernetes — когда проверяете Ingress,
+Prometheus/Grafana, ELK, поведение подов и т.п.
+
+Как это выглядит в CI (когда появится):
+
+1. CI собирает и тестирует проект (`mvn test`, `docker build`).
+2. Образ пушится в registry с уникальным тегом (например, git SHA):
+   `ghcr.io/<org>/fincore-identity-service:$GIT_SHA`.
+3. CI обновляет релиз: `helm upgrade --install fincore ... -f values-prod.yaml
+   --set services.identity-service.image.repository=ghcr.io/<org>/fincore-identity-service
+   --set services.identity-service.image.tag=$GIT_SHA`.
+4. Кластер сам тянет новый образ из registry; секреты в CI берутся из
+   GitHub Secrets/Vault/Sealed Secrets, а не из `values-local.secrets.yaml`.
+
 Полезные команды:
 
 ```powershell
