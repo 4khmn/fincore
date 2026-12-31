@@ -47,3 +47,6 @@ build/
 /ledger-service/.env
 /transfer-service/.env
 /scheduler-service/.env
+
+# Kubernetes local secrets (Helm values)
+/k8s/fincore/values-local.secrets.yaml

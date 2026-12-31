@@ -1,0 +1,14 @@
+# =============================================================================
+# Переопределения для локального кластера (Docker Desktop Kubernetes).
+# Использование:
+#   helm upgrade --install fincore ./k8s/fincore -n fincore --create-namespace \
+#     -f ./k8s/fincore/values-local.yaml \
+#     -f ./k8s/fincore/values-local.secrets.yaml
+#
+# Здесь только то, что отличается от values.yaml для локального окружения.
+# Можно менять безопасно: например, выключить сервис (enabled: false),
+# увеличить replicas или отключить тяжёлые компоненты (ELK и т.п.).
+# =============================================================================
+
+global:
+  imagePullPolicy: IfNotPresent

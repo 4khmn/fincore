@@ -1,0 +1,129 @@
+{{- range $name, $svc := .Values.services }}
+{{- if $svc.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "fincore.labels" $ | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}
+spec:
+  replicas: {{ $svc.replicas | default 1 }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+  template:
+    metadata:
+      labels:
+        {{- include "fincore.labels" $ | nindent 8 }}
+        app.kubernetes.io/name: {{ $name }}
+    spec:
+      containers:
+        - name: {{ $name }}
+          image: "{{ $svc.image.repository }}:{{ $svc.image.tag }}"
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ $svc.ports.http }}
+            {{- if $svc.ports.management }}
+            - name: management
+              containerPort: {{ $svc.ports.management }}
+            {{- end }}
+            {{- if $svc.ports.grpc }}
+            - name: grpc
+              containerPort: {{ $svc.ports.grpc }}
+            {{- end }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "fincore.configMapName" $ }}
+          env:
+            {{- range $key, $value := $svc.env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- range $envName, $secretKey := $svc.secretEnv }}
+            - name: {{ $envName }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.secrets.name }}
+                  key: {{ $secretKey }}
+            {{- end }}
+          {{- if $svc.persistence }}
+          volumeMounts:
+            - name: data
+              mountPath: {{ $svc.persistence.mountPath }}
+          {{- end }}
+          # Spring Boot Actuator доступен на management-порту (8090-8094).
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: management
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: management
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: management
+            periodSeconds: 20
+            timeoutSeconds: 3
+          resources:
+            {{- toYaml $svc.resources | nindent 12 }}
+      {{- if $svc.persistence }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ $svc.persistence.claimName }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "fincore.labels" $ | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}
+spec:
+  type: {{ $svc.service.type | default "ClusterIP" }}
+  selector:
+    app.kubernetes.io/name: {{ $name }}
+  ports:
+    - name: http
+      port: {{ $svc.ports.http }}
+      targetPort: http
+      {{- if and (eq ($svc.service.type | default "ClusterIP") "NodePort") $svc.service.nodePort }}
+      nodePort: {{ $svc.service.nodePort }}
+      {{- end }}
+    {{- if $svc.ports.grpc }}
+    - name: grpc
+      port: {{ $svc.ports.grpc }}
+      targetPort: grpc
+    {{- end }}
+{{- if $svc.ports.management }}
+---
+# Management/actuator порт всегда только внутри кластера (ClusterIP),
+# чтобы не торчать наружу даже у api-gateway с типом NodePort.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-management
+  labels:
+    {{- include "fincore.labels" $ | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: {{ $name }}
+  ports:
+    - name: management
+      port: {{ $svc.ports.management }}
+      targetPort: management
+{{- end }}
+{{- end }}
+{{- end }}

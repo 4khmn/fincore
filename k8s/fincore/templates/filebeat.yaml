@@ -1,0 +1,186 @@
+{{- if .Values.logging.filebeat.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: filebeat
+  labels:
+    {{- include "fincore.labels" . | nindent 4 }}
+    app.kubernetes.io/name: filebeat
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Name }}-filebeat
+  labels:
+    {{- include "fincore.labels" . | nindent 4 }}
+    app.kubernetes.io/name: filebeat
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "namespaces", "nodes"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Name }}-filebeat
+  labels:
+    {{- include "fincore.labels" . | nindent 4 }}
+    app.kubernetes.io/name: filebeat
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ .Release.Name }}-filebeat
+subjects:
+  - kind: ServiceAccount
+    name: filebeat
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: filebeat-config
+  labels:
+    {{- include "fincore.labels" . | nindent 4 }}
+    app.kubernetes.io/name: filebeat
+data:
+  # В Docker Compose Filebeat читал /var/lib/docker/containers через docker.sock.
+  # В Kubernetes он читает логи Pod'ов из /var/log/containers/*.log и обогащает
+  # их метаданными через Kubernetes API.
+  filebeat.yml: |
+    filebeat.inputs:
+      # Имя файла лога в /var/log/containers: <pod>_<namespace>_<container>-<id>.log.
+      # Собираем логи только подов приложений FinCore (не инфраструктуры и не
+      # самого Filebeat, иначе его собственные логи попадут в ES и зациклятся).
+      - type: container
+        paths:
+          {{- range $name, $svc := .Values.services }}
+          {{- if $svc.enabled }}
+          - /var/log/containers/{{ $name }}-*_{{ $.Release.Namespace }}_*.log
+          {{- end }}
+          {{- end }}
+
+    processors:
+      - add_kubernetes_metadata:
+          host: ${NODE_NAME}
+          matchers:
+            - logs_path:
+                logs_path: "/var/log/containers/"
+
+      - decode_json_fields:
+          fields: ["message"]
+          target: ""
+          overwrite_keys: true
+          add_error_key: true
+
+      - decode_json_fields:
+          fields: ["log"]
+          target: ""
+          overwrite_keys: true
+          add_error_key: true
+
+      - drop_fields:
+          fields: ["log"]
+          ignore_missing: true
+
+      - rename:
+          fields:
+            - from: service
+              to: service.name
+            - from: traceId
+              to: trace.id
+            - from: spanId
+              to: span.id
+            - from: level
+              to: log.level
+            - from: logger
+              to: log.logger
+            - from: thread_name
+              to: process.thread.name
+            - from: level_value
+              to: log.level_value
+          ignore_missing: true
+
+    output.elasticsearch:
+      hosts: ["http://elasticsearch:9200"]
+      index: "fincore-logs-%{+yyyy.MM.dd}"
+
+    setup.ilm.enabled: false
+    # ES сам создаст обычный индекс и mapping по первому документу.
+    setup.template.enabled: false
+
+    logging.level: info
+    logging.to_files: false
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: filebeat
+  labels:
+    {{- include "fincore.labels" . | nindent 4 }}
+    app.kubernetes.io/name: filebeat
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: filebeat
+  template:
+    metadata:
+      labels:
+        {{- include "fincore.labels" . | nindent 8 }}
+        app.kubernetes.io/name: filebeat
+    spec:
+      serviceAccountName: filebeat
+      initContainers:
+        - name: wait-for-elasticsearch
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - until wget -q -O- http://elasticsearch:9200 >/dev/null 2>&1; do echo "waiting for elasticsearch"; sleep 5; done
+      containers:
+        - name: filebeat
+          image: {{ .Values.logging.filebeat.image }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          args: ["-e", "-c", "/etc/filebeat/filebeat.yml", "--strict.perms=false"]
+          securityContext:
+            runAsUser: 0
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          volumeMounts:
+            - name: config
+              mountPath: /etc/filebeat/filebeat.yml
+              subPath: filebeat.yml
+              readOnly: true
+            - name: varlogcontainers
+              mountPath: /var/log/containers
+              readOnly: true
+            - name: varlogpods
+              mountPath: /var/log/pods
+              readOnly: true
+            # В Docker Desktop поды Kubernetes — это контейнеры Docker, и
+            # /var/log/pods/*/*/0.log — симлинки на /var/lib/docker/containers.
+            # На кластерах с containerd эта папка просто останется пустой.
+            - name: varlibdockercontainers
+              mountPath: /var/lib/docker/containers
+              readOnly: true
+          resources:
+            {{- toYaml .Values.logging.filebeat.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: filebeat-config
+        - name: varlogcontainers
+          hostPath:
+            path: /var/log/containers
+            type: Directory
+        - name: varlogpods
+          hostPath:
+            path: /var/log/pods
+            type: Directory
+        - name: varlibdockercontainers
+          hostPath:
+            path: /var/lib/docker/containers
+            type: DirectoryOrCreate
+{{- end }}
