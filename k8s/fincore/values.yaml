@@ -1,0 +1,205 @@
+# =============================================================================
+# FinCore Helm chart — базовые значения (defaults).
+#
+# «Профили» Helm — это наборы values-файлов:
+#   helm upgrade --install fincore ./k8s/fincore -n fincore \
+#     --create-namespace -f ./k8s/fincore/values-local.yaml
+# Для другого окружения достаточно добавить values-staging.yaml / values-prod.yaml
+# и передать его через -f. Spring-профили (local/test) — отдельная история:
+# это переменная окружения SPRING_PROFILES_ACTIVE для самого приложения.
+# =============================================================================
+
+global:
+  imagePullPolicy: IfNotPresent
+
+secrets:
+  create: true
+  name: fincore-secrets
+  data: {}
+
+config:
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  LOG_LEVEL: INFO
+  CACHE_PROFILES_TTL: 1h
+  CACHE_EXCHANGE_RATES_TTL: 1h
+  CACHE_SYSTEM_ACCOUNTS_TTL: 1h
+  ELASTICSEARCH_URL: http://elasticsearch:9200
+  KIBANA_URL: http://kibana:5601
+
+infrastructure:
+  postgres:
+    enabled: true
+    image: postgres:16-alpine
+    database: identity_db
+    storage: 1Gi
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 512Mi
+
+  redis:
+    enabled: true
+    image: redis:7-alpine
+    storage: 512Mi
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
+
+  kafka:
+    enabled: true
+    image: apache/kafka:3.9.0
+    storage: 1Gi
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        memory: 1Gi
+
+
+services:
+  api-gateway:
+    enabled: true
+    image:
+      repository: fincore-api-gateway
+      tag: latest
+    replicas: 1
+    ports:
+      http: 8080
+      management: 8090
+    service:
+      type: NodePort
+      nodePort: 30080
+    env:
+      SERVER_PORT: "8080"
+      RATELIMIT_ENABLED: "true"
+      RATELIMIT_CAPACITY: "20"
+      RATELIMIT_KEY_RESOLVER: ip
+    # Карта: ИМЯ_ПЕРЕМЕННОЙ_В_ПОДЕ: КЛЮЧ_В_SECRET
+    secretEnv:
+      JWT_SECRET: JWT_SECRET
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        memory: 384Mi
+
+  identity-service:
+    enabled: true
+    image:
+      repository: fincore-identity-service
+      tag: latest
+    replicas: 1
+    ports:
+      http: 8081
+      management: 8091
+    service:
+      type: ClusterIP
+    env:
+      SERVER_PORT: "8081"
+      DATABASE_URL: jdbc:postgresql://postgres:5432/identity_db
+      AVATAR_UPLOAD_DIR: uploads/avatars
+      AVATAR_BASE_URL: http://localhost:8081
+      AVATAR_MAX_FILE_SIZE: "5242880"
+      AVATAR_ALLOWED_TYPES: image/jpeg,image/png,image/webp
+    secretEnv:
+      JWT_SECRET: JWT_SECRET
+      DATABASE_USERNAME: POSTGRES_USER
+      DATABASE_PASSWORD: POSTGRES_PASSWORD
+    persistence:
+      enabled: true
+      claimName: avatar-uploads
+      mountPath: /app/uploads/avatars
+      size: 256Mi
+    resources:
+      requests:
+        cpu: 100m
+        memory: 192Mi
+      limits:
+        memory: 512Mi
+
+  ledger-service:
+    enabled: true
+    image:
+      repository: fincore-ledger-service
+      tag: latest
+    replicas: 1
+    ports:
+      http: 8082
+      management: 8092
+      grpc: 9090
+    service:
+      type: ClusterIP
+    env:
+      SERVER_PORT: "8082"
+      DATABASE_URL: jdbc:postgresql://postgres:5432/ledger_db
+    secretEnv:
+      JWT_SECRET: JWT_SECRET
+      DATABASE_USERNAME: POSTGRES_USER
+      DATABASE_PASSWORD: POSTGRES_PASSWORD
+    resources:
+      requests:
+        cpu: 100m
+        memory: 192Mi
+      limits:
+        memory: 512Mi
+
+  transfer-service:
+    enabled: true
+    image:
+      repository: fincore-transfer-service
+      tag: latest
+    replicas: 1
+    ports:
+      http: 8083
+      management: 8093
+    service:
+      type: ClusterIP
+    env:
+      SERVER_PORT: "8083"
+      DATABASE_URL: jdbc:postgresql://postgres:5432/transfer_db
+      LEDGER_GRPC_ADDRESS: static://ledger-service:9090
+    secretEnv:
+      JWT_SECRET: JWT_SECRET
+      DATABASE_USERNAME: POSTGRES_USER
+      DATABASE_PASSWORD: POSTGRES_PASSWORD
+    resources:
+      requests:
+        cpu: 100m
+        memory: 192Mi
+      limits:
+        memory: 512Mi
+
+  scheduler-service:
+    enabled: true
+    image:
+      repository: fincore-scheduler-service
+      tag: latest
+    replicas: 1
+    ports:
+      http: 8084
+      management: 8094
+    service:
+      type: ClusterIP
+    env:
+      SERVER_PORT: "8084"
+      DATABASE_URL: jdbc:postgresql://postgres:5432/scheduler_db
+      LEDGER_GRPC_ADDRESS: static://ledger-service:9090
+    secretEnv:
+      JWT_SECRET: JWT_SECRET
+      DATABASE_USERNAME: POSTGRES_USER
+      DATABASE_PASSWORD: POSTGRES_PASSWORD
+    resources:
+      requests:
+        cpu: 100m
+        memory: 192Mi
+      limits:
+        memory: 512Mi

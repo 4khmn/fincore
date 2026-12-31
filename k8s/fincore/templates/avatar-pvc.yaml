@@ -1,0 +1,15 @@
+{{- $identity := index .Values.services "identity-service" }}
+{{- if and $identity.enabled $identity.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $identity.persistence.claimName }}
+  labels:
+    {{- include "fincore.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ $identity.persistence.size }}
+{{- end }}

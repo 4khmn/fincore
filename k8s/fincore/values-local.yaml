@@ -1,0 +1,8 @@
+
+global:
+  imagePullPolicy: IfNotPresent
+
+services:
+  api-gateway:
+    service:
+      nodePort: 30080
